@@ -1,0 +1,62 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+  <meta name="theme-color" content="#120a22">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <title>Inkcast · Wand</title>
+  <link rel="stylesheet" href="/phone/phone.css">
+</head>
+<body>
+  <header id="top">
+    <div class="who"><span id="myDot" class="dot"></span><span id="myName">…</span></div>
+    <div class="bars">
+      <div class="bar hp" title="Health"><i id="hpFill"></i><b id="hpText">100</b></div>
+    </div>
+    <div id="conn" class="conn off" title="Connection"></div>
+  </header>
+
+  <section id="lobby" class="panel">
+    <h1>Inkcast</h1>
+    <p class="sub">Draw your spells. Shield with ink. Outlast your rival.</p>
+    <label for="nameInput">Your sorcerer name</label>
+    <input id="nameInput" maxlength="16" autocomplete="off" spellcheck="false" placeholder="Sorcerer">
+    <button id="readyBtn" class="big">I'm ready</button>
+    <p id="lobbyInfo" class="sub"></p>
+  </section>
+
+  <section id="play" class="hidden">
+    <div id="phaseLine"><span id="phaseText"></span><span id="timerText"></span></div>
+    <div id="timerBar"><i id="timerFill"></i></div>
+    <div id="stage">
+      <div id="canvasWrap">
+        <canvas id="pad"></canvas>
+        <div id="overlay" class="hidden"><div id="overlayText"></div></div>
+      </div>
+      <div id="inkMeter" title="Ink">
+        <div id="inkTube"><i id="inkFill"></i><i id="inkPending"></i></div>
+        <b id="inkText">100</b>
+        <small>INK</small>
+      </div>
+    </div>
+    <div id="controls">
+      <div id="attackCtl" class="ctl hidden">
+        <button id="undoBtn">Undo</button>
+        <button id="clearBtn">Clear</button>
+        <button id="castBtn" class="primary">Cast!</button>
+      </div>
+      <div id="defendCtl" class="ctl hidden">
+        <button id="leftBtn" class="move">◀</button>
+        <span class="hint">Draw a shield<br>&amp; dodge!</span>
+        <button id="rightBtn" class="move">▶</button>
+      </div>
+      <div id="endCtl" class="ctl hidden">
+        <button id="rematchBtn" class="primary">Rematch</button>
+      </div>
+    </div>
+  </section>
+
+  <script type="module" src="/phone/phone.js"></script>
+</body>
+</html>

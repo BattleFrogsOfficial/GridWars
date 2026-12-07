@@ -1,0 +1,17 @@
+# systemd unit: runs the Inkcast server at boot.
+# Install:  sudo cp pi/inkcast.service /etc/systemd/system/ && sudo systemctl enable --now inkcast
+# Edit User and WorkingDirectory if your user or checkout path differ.
+[Unit]
+Description=Inkcast game server
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+User=pi
+WorkingDirectory=/home/pi/inkcast
+ExecStart=/usr/bin/node server/server.js
+Restart=always
+Environment=PORT=3000
+
+[Install]
+WantedBy=multi-user.target

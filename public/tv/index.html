@@ -1,0 +1,59 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Inkcast · Arena</title>
+  <link rel="stylesheet" href="/tv/tv.css">
+  <script type="importmap">{ "imports": { "three": "/vendor/three/three.module.js" } }</script>
+</head>
+<body>
+  <canvas id="view"></canvas>
+
+  <div id="hud">
+    <div class="pl" id="pl0">
+      <div class="name"><span class="dot"></span><span class="nm">Waiting…</span><span class="conn"></span></div>
+      <div class="meter hp"><i class="ghost"></i><i class="fill"></i><b>HP</b><em></em></div>
+      <div class="meter ink"><i class="fill"></i><b>INK</b><em></em></div>
+    </div>
+    <div id="center">
+      <div id="phase"></div>
+      <div id="timer"></div>
+    </div>
+    <div class="pl right" id="pl1">
+      <div class="name"><span class="conn"></span><span class="nm">Waiting…</span><span class="dot"></span></div>
+      <div class="meter hp"><i class="ghost"></i><i class="fill"></i><b>HP</b><em></em></div>
+      <div class="meter ink"><i class="fill"></i><b>INK</b><em></em></div>
+    </div>
+  </div>
+
+  <div id="announce"><div id="annMain"></div><div id="annSub"></div></div>
+  <div id="popups"></div>
+
+  <div id="lobby">
+    <h1>Inkcast</h1>
+    <p class="tag">A duel of drawn spells</p>
+    <div class="join">
+      <div id="qr"></div>
+      <div class="howto">
+        <p>Scan with your phone<br>or open</p>
+        <p id="joinUrl">…</p>
+        <p class="small">Both phones must be on the same Wi-Fi as this screen.</p>
+      </div>
+    </div>
+    <div class="slots">
+      <div class="slot" id="slot0"><span class="dot"></span><span class="sn">Waiting for sorcerer…</span><span class="st"></span></div>
+      <div class="slot" id="slot1"><span class="dot"></span><span class="sn">Waiting for sorcerer…</span><span class="st"></span></div>
+    </div>
+    <ol class="rules">
+      <li>Take turns. Draw a spell on your phone: <b>every stroke costs ink</b>.</li>
+      <li>Your drawing comes to life here and flies at your rival.</li>
+      <li>Defending? You get <b>2 seconds</b> to draw a shield and dodge.</li>
+      <li>Ink that touches you is damage. <b>Your health is your ink total.</b></li>
+    </ol>
+  </div>
+
+  <div id="hostKeys">R: back to lobby · F: fullscreen</div>
+  <script type="module" src="/tv/tv.js"></script>
+</body>
+</html>

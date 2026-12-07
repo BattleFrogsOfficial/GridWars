@@ -1,27 +1,66 @@
-# Dino Duel
+# Inkcast
 
-A fast 1 vs 1 platform fighter with mini dinosaurs. Runs in any browser on PC or phone; no build step, no server.
+A 1v1 sorcerer duel where every spell is a drawing. A Raspberry Pi runs the game and shows the 3D
+arena on the TV; each player uses their phone as a wand.
 
-- One hit kills. First to 10 round wins takes the match; a tie scores nothing.
-- 30 maps from small to large, random spawn points, a 3-2-1-GO countdown.
-- Both dinos start unarmed. 50 weapons drop onto platforms, from a twig up to the Dartling Gun.
-- Fall off the map and you're out. After 30 seconds, razors close in from the top and bottom.
-- Play a bot (Easy, Normal, Hard, Impossible) or a friend online with a room code.
+## How a duel plays
 
-## Play
+- Two sorcerers stand on floating pedestals and take turns.
+- **Attack:** your phone shows a blank canvas and an ink meter. Draw anything; every stroke spends ink.
+  A faint outline shows where your rival is standing. Tap **Cast!**, or the 30-second timer casts for you.
+- On the TV your drawing is traced to life in light in front of you, then flies at your rival.
+- **Defend:** when a spell flies at you, your phone shows it and you have **2 seconds** to draw a shield
+  (blocks every part of the spell it touches) and hold ◀ ▶ to move on your pedestal. Shields use the same ink.
+- Damage = the spell ink that touches your body. 1 ink = 1 HP, and HP is 100, the size of a full ink tank.
+- At the start of each of your turns (after your first), your ink grows by 50%, or by at least 10.
+  It never refills past 100.
+- First sorcerer to 0 HP loses. Both phones tap **Rematch** to go again; the other player opens.
 
-Open `index.html`, or host the folder on any static host. Online play needs the page served over
-http(s); it connects the two players directly using [PeerJS](https://peerjs.com) (bundled in `js/vendor`, MIT)
-and its free public broker. The host's browser runs the match.
+## Run it
 
-Keyboard: A/D or arrows to move, W / Up / Space to jump (twice for a double jump), J / F / Enter to attack.
-Phone: hold it sideways; move pad on the left, attack and jump on the right.
+Needs Node.js 18 or later.
+
+```sh
+npm install
+npm start
+```
+
+- TV: open `http://localhost:3000/tv` on the Pi (press **F** for fullscreen, **R** to return to the lobby).
+- Phones: scan the QR code on the TV, or open the address it shows. Phones must be on the same Wi-Fi as the Pi.
+
+`?q=low` on the TV address lowers render resolution and particle count for slower Pis.
+If the QR code shows the wrong address (several network interfaces), start with `PUBLIC_HOST=192.168.x.y npm start`.
+
+## Raspberry Pi setup
+
+Intended for a Raspberry Pi 4 or 5 with Raspberry Pi OS (desktop), connected to the TV over HDMI. Not yet tried on real Pi hardware.
+
+```sh
+sudo apt install -y nodejs npm chromium-browser   # or install Node 20 from NodeSource
+git clone <this repo> /home/pi/inkcast && cd /home/pi/inkcast && npm install
+
+# Start the server at boot
+sudo cp pi/inkcast.service /etc/systemd/system/
+sudo systemctl enable --now inkcast
+
+# Open the TV view at login (labwc / Wayland, Bookworm and later)
+mkdir -p ~/.config/labwc && echo "/home/pi/inkcast/pi/kiosk.sh &" >> ~/.config/labwc/autostart
+# (older X11 / LXDE images: add "@/home/pi/inkcast/pi/kiosk.sh" to ~/.config/lxsession/LXDE-pi/autostart)
+```
 
 ## Code
 
-| File | Purpose |
+| Path | Purpose |
 | --- | --- |
-| `js/data.js` | Tuning constants, the 50 weapons, the 30 maps, bot difficulty settings |
-| `js/sim.js` | Physics, weapons, round flow, sudden death, bot AI, network snapshots |
-| `js/client.js` | Drawing and animation, keyboard and touch input, menus |
-| `js/net.js` | Online play |
+| `public/shared/rules.js` | All tuning (ink, damage, timings, sizes), coordinate mapping, ink and hit maths. Shared by server, phones and TV. |
+| `server/game.js` | Authoritative duel: lobby, turns, ink, shields, movement, impact resolution, rematch |
+| `server/server.js` | HTTP static server, WebSockets, QR code for joining |
+| `public/phone/` | Wand controller: drawing canvas, ink meter, shield and dodge controls |
+| `public/tv/` | 3D arena (three.js): `scene.js` world and particles, `wizard.js` sorcerers, `spell.js` spell and shield effects, `tv.js` camera, HUD and flow |
+| `pi/` | systemd unit and Chromium kiosk launcher |
+
+How hits work: the phone canvas is a square slice across the duel lane (4.4 × 4.4 units). Spells fly
+straight, so where you draw on your canvas is where the spell arrives. The defender's canvas is
+mirrored, because they face the other way. At impact each point of the spell is checked: if a shield
+stroke touches it, it is blocked; otherwise if it overlaps the defender's body (robe, head, hat), its
+ink becomes damage.
