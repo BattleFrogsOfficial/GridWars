@@ -3,7 +3,7 @@
 import { connect } from '/shared/net.js';
 import {
   RULES as R, canvasToPlane, planeToCanvas, strokeInk, strokeLength, drawingInk, truncateStroke,
-  BODY, PLAYER_COLORS,
+  BODY, PLAYER_COLORS, flightProgress, isFrozen,
 } from '/shared/rules.js';
 
 const $ = (id) => document.getElementById(id);
@@ -32,6 +32,7 @@ let moveDir = 0;
 let serverShields = null;
 let lastResult = null;
 let flightInk = 0;             // own ink when the defense window opened
+let attackPowers = { instant: false, mirror: false };   // offense power-ups toggled for this cast
 
 const net = connect({
   hello: () => ({ t: 'hello', role: 'phone', id: myId, name: $('nameInput').value.trim() }),
@@ -63,7 +64,7 @@ function onState(s) {
   if (!prev || prev.phase !== s.phase || prev.turn !== s.turn) {
     // Entering a new phase.
     current = null;
-    if (s.phase === 'attack') { myStrokes = []; }
+    if (s.phase === 'attack') { myStrokes = []; attackPowers = { instant: false, mirror: false }; }
     if (s.phase === 'flight') {
       shieldStrokes = []; shieldInkUsed = 0; serverShields = null; moveDir = 0;
       localX = s.players[slot]?.x || 0;
@@ -229,8 +230,44 @@ $('clearBtn').onclick = () => { if (!isAttacking()) return; myStrokes = []; net.
 $('castBtn').onclick = () => {
   if (!isAttacking()) return;
   if (current) endStroke();
-  net.send({ t: 'submit' });
+  net.send({ t: 'submit', ...attackPowers });
 };
+
+// ---------- power-ups ----------
+const POWER_HELP = {
+  instant: 'rival gets 25% less time', mirror: 'free mirrored copy',
+  ultra: 'blocks everything', freeze: `+${R.FREEZE_TIME}s to react`,
+};
+function powerLeft(kind) { return me()?.powers?.[kind] ?? 0; }
+for (const kind of ['instant', 'mirror']) {
+  $('pw-' + kind).onclick = () => {
+    if (!isAttacking() || powerLeft(kind) > 0) return;
+    attackPowers[kind] = !attackPowers[kind];
+    render();
+  };
+}
+function useDefense(kind) {
+  if (!isDefending() || powerLeft(kind) > 0) return;
+  if (kind === 'ultra' && S.ultra) return;
+  if (kind === 'freeze' && S.freezeStart) return;
+  net.send({ t: 'power', kind });
+  navigator.vibrate?.(50);
+}
+$('pw-ultra').onclick = () => useDefense('ultra');
+$('pw-freeze').onclick = () => useDefense('freeze');
+
+function updatePowers() {
+  for (const kind of ['instant', 'mirror', 'ultra', 'freeze']) {
+    const btn = $('pw-' + kind), left = powerLeft(kind);
+    const offense = kind === 'instant' || kind === 'mirror';
+    const active = offense ? attackPowers[kind] : (kind === 'ultra' ? S?.ultra : !!S?.freezeStart) && S?.phase === 'flight';
+    btn.disabled = !active && (left > 0 || (offense ? !isAttacking() : !isDefending()));
+    if (offense) btn.setAttribute('aria-pressed', String(!!attackPowers[kind]));
+    else btn.classList.toggle('used', !!active);
+    btn.querySelector('small').textContent = active ? (offense ? 'on · ' + POWER_HELP[kind] : 'active!')
+      : left > 0 ? `ready in ${left} turn${left === 1 ? '' : 's'}` : POWER_HELP[kind];
+  }
+}
 $('rematchBtn').onclick = () => net.send({ t: 'rematch' });
 
 // dir is screen-space (-1 = left button). Slot 1 faces the other way, so its world direction flips.
@@ -252,6 +289,8 @@ holdButton($('rightBtn'), 1);
 // Keyboard (desktop testing): ← → or A / D move while you draw the shield with the mouse.
 const KEY_DIR = { ArrowLeft: -1, a: -1, A: -1, ArrowRight: 1, d: 1, D: 1 };
 window.addEventListener('keydown', (e) => {
+  if (e.key === '1') useDefense('ultra');
+  if (e.key === '2') useDefense('freeze');
   const d = KEY_DIR[e.key];
   if (!d || e.repeat || !isDefending()) return;
   e.preventDefault();
@@ -290,14 +329,20 @@ function render() {
     case 'intro': phase = 'The duel begins'; overlay = `${atk ? 'You strike first!' : `${opp?.name} strikes first.`}<small>Draw spells on this pad. Watch them come alive on the TV.</small>`; break;
     case 'attack':
       if (atk) phase = S.regen > 0 ? `Your turn · +${Math.round(S.regen)} ink` : 'Your turn · draw a spell';
-      else { phase = `${opp?.name} is conjuring`; overlay = 'Your rival is drawing a spell…<small>When it flies at you, you get 2 seconds to draw a shield and dodge.</small>'; }
+      else { phase = `${opp?.name} is conjuring`; overlay = `Your rival is drawing a spell…<small>When it flies at you, you get ${R.DEFENSE_TIME} seconds to draw a shield and dodge.</small>`; }
       break;
-    case 'summon': phase = atk ? 'Your spell awakens' : 'Incoming!'; overlay = atk ? 'Look at the TV!' : 'Brace yourself…<small>Get a finger on the pad.</small>'; break;
-    case 'flight': phase = atk ? 'Spell in flight' : 'SHIELD! DODGE!'; if (atk) overlay = 'Look at the TV!'; break;
+    case 'summon': {
+      const tags = [S.spell?.instant && `Instant: only ${(R.DEFENSE_TIME * R.INSTANT_FACTOR).toFixed(1)}s to react!`, S.spell?.mirror && 'Mirrored spell!'].filter(Boolean);
+      phase = atk ? 'Your spell awakens' : 'Incoming!';
+      overlay = atk ? 'Look at the TV!' : `Brace yourself…<small>${tags.join(' ') || 'Get a finger on the pad.'}</small>`;
+      break;
+    }
+    case 'flight': phase = atk ? 'Spell in flight' : S.ultra ? 'ULTRA BLOCK!' : 'SHIELD! DODGE!'; if (atk) overlay = 'Look at the TV!'; break;
     case 'impact': {
       const r = S.result || {};
       phase = 'Impact';
       if (r.fizzle) overlay = atk ? 'Your spell fizzled…' : 'Their spell fizzled!';
+      else if (r.ultra) overlay = atk ? 'Ultra Blocked!<small>Not a drop got through.</small>' : 'Ultra Block!<small>No damage taken.</small>';
       else if (r.damage > 0) overlay = atk ? `Hit! ${Math.round(r.damage)} damage` : `Ouch! −${Math.round(r.damage)} HP`;
       else if (r.blockedInk > 0) overlay = atk ? 'Blocked!' : 'Blocked!';
       else overlay = atk ? 'Missed!' : 'Dodged!';
@@ -314,6 +359,7 @@ function render() {
   show('endCtl', S.phase === 'gameover');
   $('rematchBtn').disabled = !!p.rematch;
   $('castBtn').disabled = !isAttacking();
+  updatePowers();
   updateMeter();
   draw();
 }
@@ -413,8 +459,14 @@ function draw() {
   if (S.phase === 'attack' && slot === S.attacker) {
     // Aim: the rival's silhouette where they stand right now.
     if (opp) drawWizard(opp.x, theirs.css, 0.28);
-    for (const st of myStrokes) strokePath(st, R.SPELL_RADIUS, '#fff', mine.css);
-    if (current) strokePath(current.pts, R.SPELL_RADIUS, '#fff', mine.css);
+    const all = current ? [...myStrokes, current.pts] : myStrokes;
+    if (attackPowers.mirror) {
+      // centre line + the free mirrored copy
+      ctx.save(); ctx.strokeStyle = '#ffffff40'; ctx.setLineDash([6, 6]); ctx.lineWidth = 1.5;
+      const [cx] = toPx(0, 0); ctx.beginPath(); ctx.moveTo(cx, 0); ctx.lineTo(cx, pad.height); ctx.stroke(); ctx.restore();
+      for (const st of all) strokePath(st.map(([x, y]) => [-x, y]), R.SPELL_RADIUS, '#fff', mine.css, 0.45);
+    }
+    for (const st of all) strokePath(st, R.SPELL_RADIUS, '#fff', mine.css);
   } else if (S.phase === 'flight' || S.phase === 'impact' || S.phase === 'summon') {
     const defending = slot === defender();
     const myX = S.phase === 'flight' && defending ? localX : S.players[slot].x;
@@ -424,7 +476,7 @@ function draw() {
     if (S.phase !== 'summon' || !defending) {
       // Incoming spell grows brighter as it approaches.
       let a = 1;
-      if (S.phase === 'flight') a = 0.35 + 0.65 * Math.min(1, (net.serverNow() - S.launchAt) / (R.DEFENSE_TIME * 1000));
+      if (S.phase === 'flight') a = 0.35 + 0.65 * Math.min(1, flightProgress(net.serverNow(), S));
       const status = S.phase === 'impact' ? S.result?.status : null;
       spell.forEach((st, si) => {
         if (!status) { strokePath(st.samples, R.SPELL_RADIUS, '#fff', (defending ? theirs : mine).css, a); return; }
@@ -436,6 +488,22 @@ function draw() {
     }
     const shields = (S.phase === 'flight' && defending) ? shieldStrokes : (serverShields || S.shields || []);
     for (const st of shields) strokePath(st, R.SHIELD_RADIUS, '#fff6c0cc', '#ffd84d', 0.85);
+    if (S.ultra && (S.phase === 'flight' || S.phase === 'impact')) {
+      ctx.save();
+      ctx.fillStyle = '#ffcf4033';
+      ctx.fillRect(0, 0, pad.width, pad.height);
+      ctx.strokeStyle = '#ffe08a'; ctx.lineWidth = 6; ctx.shadowColor = '#ffb020'; ctx.shadowBlur = 20;
+      ctx.strokeRect(4, 4, pad.width - 8, pad.height - 8);
+      ctx.restore();
+    }
+    if (S.phase === 'flight' && isFrozen(net.serverNow(), S)) {
+      ctx.save();
+      ctx.fillStyle = '#7fd8ff26';
+      ctx.fillRect(0, 0, pad.width, pad.height);
+      ctx.fillStyle = '#d8f6ff'; ctx.font = `bold ${Math.round(pad.width * 0.07)}px sans-serif`; ctx.textAlign = 'center';
+      ctx.fillText('TIME FROZEN', pad.width / 2, pad.height * 0.1);
+      ctx.restore();
+    }
   } else if (opp) {
     drawWizard(S.players[slot].x, mine.css, 0.35);
   }
@@ -447,7 +515,9 @@ function tick() {
     const left = Math.max(0, S.phaseEndsAt - net.serverNow());
     const total = S.phaseEndsAt - S.phaseStart;
     const showTimer = S.phase === 'attack' || S.phase === 'flight';
-    $('timerText').textContent = showTimer ? (S.phase === 'flight' ? (left / 1000).toFixed(1) : Math.ceil(left / 1000)) + 's' : '';
+    const frozen = S.phase === 'flight' && isFrozen(net.serverNow(), S);
+    $('timerText').textContent = !showTimer ? '' : frozen ? `frozen ${((S.freezeEnd - net.serverNow()) / 1000).toFixed(1)}s`
+      : (S.phase === 'flight' ? (left / 1000).toFixed(1) : Math.ceil(left / 1000)) + 's';
     $('timerFill').style.width = showTimer ? (100 * left / total) + '%' : '0';
     $('timerBar').classList.toggle('urgent', showTimer && left < (S.phase === 'flight' ? 1000 : 5000));
   } else {
@@ -457,7 +527,7 @@ function tick() {
   if (isDefending()) {
     const dt = 1 / 60;
     localX = Math.max(-R.X_LIMIT, Math.min(R.X_LIMIT, localX + moveDir * (slot === 1 ? -1 : 1) * R.MOVE_SPEED * dt));
-    updateMeter();
+    updatePowers();
     draw();
   } else if (S?.phase === 'flight') draw();
   requestAnimationFrame(tick);

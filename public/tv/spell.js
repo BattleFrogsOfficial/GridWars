@@ -7,6 +7,7 @@ import { RULES as R, PLAYER_COLORS } from '/shared/rules.js';
 const WHITE = new THREE.Color(1, 1, 1);
 const GOLD = new THREE.Color(1, 0.8, 0.3);
 const RED = new THREE.Color(1, 0.2, 0.15);
+const ICE = new THREE.Color(0.6, 0.9, 1);
 
 export const laneDir = (slot) => (slot === 0 ? -1 : 1);       // +/-Z direction from slot toward its rival
 export const playerZ = (slot) => (slot === 0 ? R.PLAYER_Z : -R.PLAYER_Z);
@@ -49,11 +50,15 @@ export class SpellFX {
       const meshes = [new THREE.Mesh(core.geo, this.coreMat), new THREE.Mesh(halo.geo, this.haloMat), new THREE.Mesh(outer.geo, this.outerMat)];
       for (const m of meshes) { m.visible = false; this.group.add(m); }
       const len = st.samples.length;
-      return { samples: st.samples, curve: core.curve, segs: core.segs, meshes, tubes: [core, halo, outer], weight: len * R.SAMPLE_SPACING + 0.15 };
+      return { samples: st.samples, curve: core.curve, segs: core.segs, meshes, tubes: [core, halo, outer], weight: len * R.SAMPLE_SPACING + 0.15, mirrorOf: st.mirrorOf };
     });
-    const total = this.strokes.reduce((s, x) => s + x.weight, 0);
+    // Mirrored copies trace at the same moment as the stroke they reflect.
+    const originals = this.strokes.filter((s) => s.mirrorOf === undefined);
+    const total = originals.reduce((s, x) => s + x.weight, 0);
     let acc = 0;
-    for (const s of this.strokes) { s.from = acc / total; acc += s.weight; s.to = acc / total; }
+    for (const s of originals) { s.from = acc / total; acc += s.weight; s.to = acc / total; }
+    for (const s of this.strokes) if (s.mirrorOf !== undefined) { s.from = this.strokes[s.mirrorOf].from; s.to = this.strokes[s.mirrorOf].to; }
+    this.instant = !!spell.instant;
     this.allSamples = this.strokes.flatMap((s) => s.samples);
 
     // Beam from the caster's staff to the pen tip while the drawing comes alive.
@@ -118,6 +123,17 @@ export class SpellFX {
       const p = Math.min(1, info.flight);
       const eased = 0.25 * p + 0.75 * p * p;           // gathers speed
       g.z = this.startZ + (this.endZ - this.startZ) * eased;
+      if (info.frozen) {
+        // Held in time: icy shimmer, no trail.
+        this.haloMat.opacity = 0.3;
+        this.coreMat.color.setRGB(0.8, 0.95, 1);
+        for (let i = 0; i < 6; i++) {
+          const s = this.allSamples[(Math.random() * this.allSamples.length) | 0];
+          P.emit(s[0] + rnd(0.3), s[1] + g.y + rnd(0.3), g.z + rnd(0.3), rnd(0.2), rnd(0.2), rnd(0.2), ICE, 0.2, 0.8, { drag: 3 });
+        }
+        return;
+      }
+      this.coreMat.color.copy(this.glow).lerp(WHITE, 0.7);
       g.y = Math.sin(t * 7) * 0.04 * (1 - p);
       this.haloMat.opacity = 0.6 + 0.2 * Math.sin(t * 20);
       // trail
@@ -230,5 +246,68 @@ export class ShieldFX {
     for (const m of this.meshes) m.geometry.dispose();
     this.coreMat.dispose();
     this.haloMat.dispose();
+  }
+}
+
+// Ultra Block: a golden rune wall across the whole lane in front of the defender.
+export class UltraWall {
+  constructor(scene, particles, defenderSlot) {
+    this.scene = scene;
+    this.particles = particles;
+    this.z = shieldZ(defenderSlot) + laneDir(defenderSlot) * 0.15;
+    const w = R.PLANE_W + 0.8, h = R.PLANE_H + 0.4;
+    const c = document.createElement('canvas');
+    c.width = 512; c.height = 512;
+    const g = c.getContext('2d');
+    g.strokeStyle = 'rgba(255,220,120,0.9)';
+    g.lineWidth = 3;
+    const r = 28, dx = r * Math.sqrt(3);
+    for (let row = -1; row < 13; row++) {
+      for (let col = -1; col < 12; col++) {
+        const cx = col * dx + (row % 2 ? dx / 2 : 0), cy = row * r * 1.5;
+        g.beginPath();
+        for (let k = 0; k <= 6; k++) { const a = Math.PI / 6 + k * Math.PI / 3; g.lineTo(cx + Math.cos(a) * r, cy + Math.sin(a) * r); }
+        g.stroke();
+      }
+    }
+    const tex = new THREE.CanvasTexture(c);
+    tex.colorSpace = THREE.SRGBColorSpace;
+    this.mat = new THREE.MeshBasicMaterial({ map: tex, color: 0xffc94a, transparent: true, opacity: 0, side: THREE.DoubleSide, blending: THREE.AdditiveBlending, depthWrite: false });
+    this.fillMat = new THREE.MeshBasicMaterial({ color: 0xffb020, transparent: true, opacity: 0, side: THREE.DoubleSide, blending: THREE.AdditiveBlending, depthWrite: false });
+    this.group = new THREE.Group();
+    const plane = new THREE.PlaneGeometry(w, h);
+    this.group.add(new THREE.Mesh(plane, this.fillMat), new THREE.Mesh(plane, this.mat));
+    const edge = new THREE.Mesh(new THREE.TorusGeometry(1, 0.03, 4, 4), new THREE.MeshBasicMaterial({ color: 0xfff0b0, transparent: true, opacity: 0.9 }));
+    edge.rotation.z = Math.PI / 4;
+    edge.scale.set(w / Math.SQRT2, h / Math.SQRT2, 1);
+    this.edge = edge;
+    this.group.add(edge);
+    this.group.position.set(0, R.PLANE_Y0 + h / 2 - 0.2, this.z);
+    this.group.scale.set(1, 0.01, 1);
+    scene.add(this.group);
+    this.t = 0;
+    this.fading = false;
+    this.fade = 1;
+    for (let i = 0; i < 260; i++) {
+      particles.emit(rnd(w), R.PLANE_Y0 + Math.random() * h, this.z, rnd(2), rnd(2), rnd(2), i % 2 ? GOLD : WHITE, 0.35, 0.8 + Math.random() * 0.6, { drag: 1.5 });
+    }
+  }
+  flash() { this.flashT = 1; }
+  startFade() { this.fading = true; }
+  update(t, dt) {
+    this.t += dt;
+    this.group.scale.y = Math.min(1, this.group.scale.y + dt * 5);
+    if (this.flashT > 0) this.flashT = Math.max(0, this.flashT - dt * 1.5);
+    if (this.fading) this.fade = Math.max(0, this.fade - dt * 0.7);
+    const pulse = 0.75 + 0.25 * Math.sin(t * 6);
+    this.mat.opacity = (0.55 * pulse + 0.45 * (this.flashT || 0)) * this.fade;
+    this.fillMat.opacity = (0.08 + 0.25 * (this.flashT || 0)) * this.fade;
+    this.edge.material.opacity = 0.9 * this.fade;
+    this.mat.map.offset.y = (t * 0.05) % 1;
+  }
+  dispose() {
+    this.scene.remove(this.group);
+    this.group.traverse((o) => { o.geometry?.dispose(); o.material?.dispose(); });
+    this.mat.map.dispose();
   }
 }

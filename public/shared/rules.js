@@ -12,13 +12,13 @@ export const RULES = {
   PLANE_H: 4.4,
   PLANE_Y0: -0.4,            // bottom edge of the canvas, slightly below the pedestal top
 
-  // Ink / health. HP equals 100% of the ink total.
+  // Ink / health. HP is 60% of the ink total.
   INK_MAX: 100,
-  HP_MAX: 100,
+  HP_MAX: 60,
   INK_PER_UNIT: 3.5,         // ink spent per world unit of stroke (100 ink ≈ 28 units of line)
   INK_PER_DOT: 0.5,          // minimum cost of a single tap
-  REGEN_FRACTION: 0.5,       // at the start of your turn, ink left grows by 50%...
-  REGEN_MIN: 10,             // ...or by at least 10 (10% of the total)
+  REGEN_FRACTION: 0.75,      // at the start of your turn, ink left grows by 75%...
+  REGEN_MIN: 20,             // ...or by at least 20 (20% of the total)
   INK_CAP: 100,              // ink never refills past the full tank
 
   // Brushes
@@ -34,6 +34,17 @@ export const RULES = {
   SUMMON_MAX: 5.0,
   SUMMON_HOLD: 0.9,          // dramatic pause after the drawing finishes, before launch
   IMPACT_PAUSE: 3.0,
+
+  // Power-ups. Cooldowns count turns (one turn = one spell cast, by either player).
+  // 0 = usable every time. Every power-up starts the match ready.
+  POWERS: {
+    ultra:   { cooldown: 9, side: 'defense' },  // shield over the whole lane, blocks everything, no ink
+    freeze:  { cooldown: 6, side: 'defense' },  // stops the incoming spell for FREEZE_TIME seconds
+    instant: { cooldown: 0, side: 'offense' },  // rival gets INSTANT_FACTOR of the usual reaction time
+    mirror:  { cooldown: 0, side: 'offense' },  // spell is copied mirrored across the centre line, free
+  },
+  FREEZE_TIME: 6,
+  INSTANT_FACTOR: 0.75,
 
   // Movement on the pedestal
   MOVE_SPEED: 1.8,
@@ -160,19 +171,42 @@ export function hitsShield(shields, x, y) {
 }
 
 // Resolve a spell against a defender. spell = array of resampled strokes (each with an `ink`
-// total). Returns per-sample status codes: 0 = missed, 1 = blocked by shield, 2 = hit.
-export function resolveImpact(spell, shields, defenderX) {
+// total, and optionally `mask`: 0 for samples that deal no damage, such as the part of a mirrored
+// copy that lands on the original). Returns per-sample status codes: 0 = missed, 1 = blocked, 2 = hit.
+export function resolveImpact(spell, shields, defenderX, ultra = false) {
   let hitInk = 0, blockedInk = 0;
   const status = spell.map((st) => {
-    const per = st.ink / st.samples.length;
-    return st.samples.map(([x, y]) => {
-      if (hitsShield(shields, x, y)) { blockedInk += per; return 1; }
+    const base = st.ink / st.samples.length;
+    return st.samples.map(([x, y], i) => {
+      const per = st.mask && !st.mask[i] ? 0 : base;
+      if (ultra || hitsShield(shields, x, y)) { blockedInk += per; return 1; }
       if (hitsBody(defenderX, x, y, RULES.SPELL_RADIUS)) { hitInk += per; return 2; }
       return 0;
     });
   });
   return { status, hitInk, blockedInk, damage: hitInk * RULES.DAMAGE_PER_INK };
 }
+
+// Mirror Spell: copies of the strokes reflected across the lane's centre line (x -> -x).
+// Copy samples that land on the original drawing are masked so they never count twice.
+export function mirrorStrokes(strokes) {
+  const orig = strokes.flatMap((st) => st.samples);
+  const near = RULES.SAMPLE_SPACING;
+  return strokes.map((st, i) => {
+    const samples = st.samples.map(([x, y]) => [-x, y]);
+    const mask = samples.map(([x, y]) => (orig.some(([ox, oy]) => Math.abs(ox - x) < near && Math.abs(oy - y) < near) ? 0 : 1));
+    return { ...st, samples, mask, mirrorOf: i };
+  });
+}
+
+// 0..1 progress of a spell in flight, holding still while time is frozen.
+export function flightProgress(now, s) {
+  if (!s.launchAt || !s.flightMs) return 0;
+  let elapsed = now - s.launchAt;
+  if (s.freezeStart) elapsed -= Math.max(0, Math.min(now, s.freezeEnd) - s.freezeStart);
+  return Math.max(0, elapsed / s.flightMs);
+}
+export const isFrozen = (now, s) => !!s.freezeStart && now >= s.freezeStart && now < s.freezeEnd;
 
 export function regenInk(ink) {
   const R = RULES;

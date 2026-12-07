@@ -2,10 +2,10 @@
 
 import * as THREE from 'three';
 import { connect } from '/shared/net.js';
-import { RULES as R, PLAYER_COLORS } from '/shared/rules.js';
+import { RULES as R, PLAYER_COLORS, flightProgress, isFrozen } from '/shared/rules.js';
 import { buildArena, Particles } from './scene.js';
 import { Wizard } from './wizard.js';
-import { SpellFX, ShieldFX, laneDir, playerZ } from './spell.js';
+import { SpellFX, ShieldFX, UltraWall, laneDir, playerZ } from './spell.js';
 
 const $ = (id) => document.getElementById(id);
 const params = new URLSearchParams(location.search);
@@ -39,6 +39,7 @@ resize();
 let S = null;
 let spellFX = null;
 let shieldFX = null;
+let ultraFX = null;
 let shake = 0;
 
 const net = connect({
@@ -65,6 +66,7 @@ function onState(s) {
   const entered = !prev || prev.phase !== s.phase || prev.turn !== s.turn;
   s.players.forEach((p, i) => { if (p) wizards[i].targetX = p.x; });
   if (entered) enterPhase(s, prev);
+  else powersChanged(s, prev);
   updateHud();
   updateLobby();
 }
@@ -72,6 +74,20 @@ function onState(s) {
 function clearFX() {
   spellFX?.dispose(); spellFX = null;
   shieldFX?.dispose(); shieldFX = null;
+  ultraFX?.dispose(); ultraFX = null;
+}
+
+// Defensive power-ups fired during the flight.
+function powersChanged(s, prev) {
+  if (s.phase !== 'flight' || !prev) return;
+  const def = s.attacker ^ 1;
+  if (s.ultra && !prev.ultra) {
+    ultraFX = new UltraWall(scene, particles, def);
+    announce('Ultra Block!', `${name(def)} raises a wall of light`, '#ffb020', 1.6);
+  }
+  if (s.freezeStart && !prev.freezeStart) {
+    announce('Time Freeze!', `${name(def)} stops the spell for ${R.FREEZE_TIME} seconds`, '#7fd8ff', 2);
+  }
 }
 
 function enterPhase(s, prev) {
@@ -98,6 +114,10 @@ function enterPhase(s, prev) {
       spellFX = new SpellFX(scene, particles, s.spell, def);
       wa.setState('summon');
       wd.setState('idle');
+      if (s.spell.instant || s.spell.mirror) {
+        const tags = [s.spell.mirror && 'Mirrored', s.spell.instant && 'Instant'].filter(Boolean).join(' + ');
+        announce(`${tags} spell!`, s.spell.instant ? `${name(def)} gets only ${(R.DEFENSE_TIME * R.INSTANT_FACTOR).toFixed(1)}s to react` : 'Reflected down the centre, free of ink', PLAYER_COLORS[atk].css, 2);
+      }
       break;
     case 'flight':
       if (!spellFX && s.spell) { spellFX = new SpellFX(scene, particles, s.spell, def); }
@@ -107,7 +127,8 @@ function enterPhase(s, prev) {
       if (s.shields?.length) shieldFX.setStrokes(s.shields);
       wa.setState('launch');
       wd.setState('defend');
-      announce('Defend!', `${name(def)}: shield and dodge!`, PLAYER_COLORS[def].css, 1.6);
+      announce(s.spell?.instant ? 'Instant!' : 'Defend!', `${name(def)}: shield and dodge!`, PLAYER_COLORS[def].css, 1.6);
+      if (s.ultra && !ultraFX) ultraFX = new UltraWall(scene, particles, def);
       break;
     case 'impact': {
       const r = s.result || {};
@@ -117,8 +138,10 @@ function enterPhase(s, prev) {
       spellFX?.explode(r.status);
       spellFX = null;
       if (shieldFX) { if (r.blockedInk > 0) shieldFX.flash(); shieldFX.startFade(); }
+      if (ultraFX) { ultraFX.flash(); ultraFX.startFade(); }
       const head = new THREE.Vector3(wd.x, 2.0, playerZ(def));
-      if (r.damage > 0) {
+      if (r.ultra) { popup('Ultra Block!', head, 'block'); shake = 0.3; }
+      else if (r.damage > 0) {
         wd.hit(r.damage / 40);
         shake = Math.min(1, 0.25 + r.damage / 40);
         popup(`−${Math.round(r.damage)}`, head, '', r.blockedInk > 0 ? `${Math.round(r.blockedInk * R.DAMAGE_PER_INK)} shielded` : '');
@@ -177,9 +200,11 @@ function updateTimer() {
   const t = $('timer');
   if ((S.phase === 'attack' || S.phase === 'flight') && S.phaseEndsAt) {
     const left = Math.max(0, S.phaseEndsAt - net.serverNow()) / 1000;
-    t.textContent = S.phase === 'flight' ? left.toFixed(1) : Math.ceil(left);
-    t.classList.toggle('urgent', S.phase === 'flight' || left < 5);
-  } else t.textContent = '';
+    const frozen = S.phase === 'flight' && isFrozen(net.serverNow(), S);
+    t.textContent = frozen ? `frozen ${((S.freezeEnd - net.serverNow()) / 1000).toFixed(1)}` : S.phase === 'flight' ? left.toFixed(1) : Math.ceil(left);
+    document.body.classList.toggle('frozen', frozen);
+    t.classList.toggle('urgent', !frozen && (S.phase === 'flight' || left < 5));
+  } else { t.textContent = ''; document.body.classList.remove('frozen'); }
 }
 
 let annTimer = 0;
@@ -275,7 +300,7 @@ function direct(t) {
       lerp = 2.5;
       break;
     case 'flight': {
-      const p = Math.min(1, Math.max(0, (net.serverNow() - S.launchAt) / (R.DEFENSE_TIME * 1000)));
+      const p = Math.min(1, flightProgress(net.serverNow(), S));
       const sz = za + f * R.SPELL_SPAWN_OFFSET + (zd - za) * (0.25 * p + 0.75 * p * p);
       wantPos.set(4.8, 2.9, sz - f * 5.5);
       wantLook.set(0, 1.4, zd);
@@ -311,10 +336,11 @@ function frame() {
     const atk = S.attacker;
     if (spellFX) {
       const reveal = S.phase === 'summon' ? Math.min(1, (now - S.phaseStart) / (S.summonTime * 1000)) : 1;
-      const flight = S.phase === 'flight' ? (now - S.launchAt) / (R.DEFENSE_TIME * 1000) : 0;
-      spellFX.update(t, dt, { reveal, flight, orb: wizards[atk].orbWorld(orb) });
+      const flight = S.phase === 'flight' ? flightProgress(now, S) : 0;
+      spellFX.update(t, dt, { reveal, flight, frozen: S.phase === 'flight' && isFrozen(now, S), orb: wizards[atk].orbWorld(orb) });
     }
     shieldFX?.update(t, dt);
+    ultraFX?.update(t, dt);
     arena.pedestals.forEach((p, i) => p.update(t, S.phase !== 'lobby' && S.attacker === i && ['attack', 'summon'].includes(S.phase)));
     // conjuring sparkles at the caster's staff
     if (S.phase === 'attack') {

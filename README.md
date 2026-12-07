@@ -11,9 +11,22 @@ arena on the TV; each player uses their phone as a wand.
 - On the TV your drawing is traced to life in light in front of you, then flies at your rival.
 - **Defend:** when a spell flies at you, your phone shows it and you have **2 seconds** to draw a shield
   (blocks every part of the spell it touches) and hold ◀ ▶ to move on your pedestal. Shields use the same ink.
-- Damage = the spell ink that touches your body. 1 ink = 1 HP, and HP is 100, the size of a full ink tank.
-- At the start of each of your turns (after your first), your ink grows by 50%, or by at least 10.
+- Damage = the spell ink that touches your body. 1 ink = 1 HP. HP is 60, which is 60% of a full ink tank (100).
+- At the start of each of your turns (after your first), your ink grows by 75%, or by at least 20.
   It never refills past 100.
+
+### Power-ups
+
+Cooldowns count turns, where a turn is one spell cast by either player. Every power-up starts the match ready.
+
+| Power-up | When | Effect | Recharge |
+| --- | --- | --- | --- |
+| Instant | Toggle before Cast | Your rival gets 25% less time to react (1.5 s instead of 2 s) | every turn |
+| Mirror | Toggle before Cast | A free copy of your spell, reflected across the centre line | every turn |
+| Ultra Block | While a spell flies at you | A wall over the whole lane: no damage, no ink | 9 turns |
+| Time Freeze | While a spell flies at you | The spell stops for 6 s; keep moving and drawing your shield | 6 turns |
+
+A mirrored copy never counts twice: where it lands on the original drawing it deals no extra damage.
 - First sorcerer to 0 HP loses. Both phones tap **Rematch** to go again; the other player opens.
 
 ## Run it

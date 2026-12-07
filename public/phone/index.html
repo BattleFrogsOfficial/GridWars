@@ -41,15 +41,27 @@
       </div>
     </div>
     <div id="controls">
-      <div id="attackCtl" class="ctl hidden">
-        <button id="undoBtn">Undo</button>
-        <button id="clearBtn">Clear</button>
-        <button id="castBtn" class="primary">Cast!</button>
+      <div id="attackCtl" class="ctlcol hidden">
+        <div class="ctl powers">
+          <button id="pw-instant" class="power" data-kind="instant" aria-pressed="false"><b>Instant</b><small></small></button>
+          <button id="pw-mirror" class="power" data-kind="mirror" aria-pressed="false"><b>Mirror</b><small></small></button>
+        </div>
+        <div class="ctl">
+          <button id="undoBtn">Undo</button>
+          <button id="clearBtn">Clear</button>
+          <button id="castBtn" class="primary">Cast!</button>
+        </div>
       </div>
-      <div id="defendCtl" class="ctl hidden">
-        <button id="leftBtn" class="move">◀</button>
-        <span class="hint">Draw a shield<br>&amp; dodge!</span>
-        <button id="rightBtn" class="move">▶</button>
+      <div id="defendCtl" class="ctlcol hidden">
+        <div class="ctl powers">
+          <button id="pw-ultra" class="power" data-kind="ultra"><b>Ultra Block</b><small></small></button>
+          <button id="pw-freeze" class="power" data-kind="freeze"><b>Time Freeze</b><small></small></button>
+        </div>
+        <div class="ctl">
+          <button id="leftBtn" class="move">◀</button>
+          <span class="hint">Draw a shield<br>&amp; dodge!</span>
+          <button id="rightBtn" class="move">▶</button>
+        </div>
       </div>
       <div id="endCtl" class="ctl hidden">
         <button id="rematchBtn" class="primary">Rematch</button>

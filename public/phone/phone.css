@@ -76,5 +76,17 @@ button:disabled { opacity: .4; }
 .ctl { display: flex; gap: 8px; align-items: stretch; }
 .ctl button { flex: 1; font-size: 18px; }
 #castBtn { flex: 1.6; font-size: 22px; }
-.move { font-size: 30px !important; min-height: 76px; }
+.move { font-size: 30px !important; }
 .hint { flex: 1; text-align: center; align-self: center; color: var(--muted); font-size: 14px; }
+
+.ctlcol { display: flex; flex-direction: column; gap: 8px; }
+.powers button { min-height: 46px; padding: 6px 8px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 1px; }
+.power b { font-size: 15px; }
+.power small { font-size: 11px; font-weight: normal; color: var(--muted); }
+.power[aria-pressed="true"] { background: linear-gradient(180deg, #ffd45a, #c98a12); border-color: #fff0b0; color: #2a1600; text-shadow: none; }
+.power[aria-pressed="true"] small { color: #4a2c00; }
+.power.used { background: linear-gradient(180deg, #ffd45a, #c98a12); border-color: #fff0b0; color: #2a1600; }
+.power.used small { color: #4a2c00; }
+#pw-freeze.used { background: linear-gradient(180deg, #c9f3ff, #4aa8d8); border-color: #eafcff; color: #04202e; }
+#pw-freeze.used small { color: #04202e; }
+.move { min-height: 64px; }

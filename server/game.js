@@ -4,7 +4,7 @@
 
 import {
   RULES as R, clampToPlane, truncateStroke, strokeInk, strokeLength, drawingInk,
-  resample, resolveImpact, regenInk,
+  resample, resolveImpact, regenInk, mirrorStrokes,
 } from '../public/shared/rules.js';
 
 const INTRO_TIME = 3.5;
@@ -14,6 +14,8 @@ const MAX_POINTS_PER_STROKE = 2000;
 const MAX_STROKES = 400;
 
 const round3 = (n) => Math.round(n * 1000) / 1000;
+const POWER_NAMES = Object.keys(R.POWERS);
+const freshPowers = () => Object.fromEntries(POWER_NAMES.map((k) => [k, 0]));   // turn number when ready again
 
 function cleanPoints(pts) {
   if (!Array.isArray(pts)) return [];
@@ -23,7 +25,7 @@ function cleanPoints(pts) {
 }
 
 function newPlayer(id, name) {
-  return { id, name, connected: true, ready: false, rematch: false, hp: R.HP_MAX, ink: R.INK_MAX, x: 0, moveDir: 0 };
+  return { id, name, connected: true, ready: false, rematch: false, hp: R.HP_MAX, ink: R.INK_MAX, x: 0, moveDir: 0, readyAt: freshPowers() };
 }
 
 export class Game {
@@ -87,8 +89,11 @@ export class Game {
         if (this.phase === 'attack' && slot === this.attacker) { this.draft = []; this.sendDraft(); }
         break;
       case 'submit':
-        if (this.phase === 'attack' && slot === this.attacker) this.finalizeAttack();
+        if (this.phase === 'attack' && slot === this.attacker) {
+          this.finalizeAttack({ instant: !!msg.instant && this.powerReady(slot, 'instant'), mirror: !!msg.mirror && this.powerReady(slot, 'mirror') });
+        }
         break;
+      case 'power': this.usePower(slot, String(msg.kind)); break;
       case 'shield': this.addShieldPoints(slot, msg.id | 0, msg.pts); break;
       case 'move':
         if (this.phase === 'flight' && slot === this.defender) p.moveDir = Math.sign(+msg.dir || 0);
@@ -126,7 +131,7 @@ export class Game {
   }
 
   startMatch() {
-    for (const p of this.players) Object.assign(p, { hp: R.HP_MAX, ink: R.INK_MAX, x: 0, moveDir: 0, ready: false, rematch: false });
+    for (const p of this.players) Object.assign(p, { hp: R.HP_MAX, ink: R.INK_MAX, x: 0, moveDir: 0, ready: false, rematch: false, readyAt: freshPowers() });
     this.attacker = this.firstAttacker;
     this.firstAttacker ^= 1;
     this.turn = 0;
@@ -148,6 +153,8 @@ export class Game {
       this.regen = p.ink - before;
     }
     this.turn++;
+    this.ultra = false;
+    this.freezeStart = this.freezeEnd = 0;
     this.draft = [];
     this.spell = null;
     this.shields = [];
@@ -169,7 +176,39 @@ export class Game {
     this.broadcast({ t: 'draft', slot: this.attacker, strokes: this.draft.length, ink: round3(this.draftInk()) });
   }
 
-  finalizeAttack() {
+  // ---------- power-ups ----------
+  powerReady(slot, kind) {
+    const p = this.players[slot];
+    return !!(p && R.POWERS[kind] && this.turn >= p.readyAt[kind]);
+  }
+
+  spendPower(slot, kind) {
+    const cd = R.POWERS[kind].cooldown;
+    if (cd > 0) this.players[slot].readyAt[kind] = this.turn + cd;
+  }
+
+  // Defensive power-ups, used by the defender while the spell is in flight.
+  usePower(slot, kind) {
+    if (this.phase !== 'flight' || slot !== this.defender || R.POWERS[kind]?.side !== 'defense') return;
+    if (!this.powerReady(slot, kind)) return;
+    if (kind === 'ultra') {
+      if (this.ultra) return;
+      this.ultra = true;
+    } else if (kind === 'freeze') {
+      if (this.freezeStart) return;
+      const now = Date.now(), ms = R.FREEZE_TIME * 1000;
+      this.freezeStart = now;
+      this.freezeEnd = now + ms;
+      this.impactAt += ms;
+      this.phaseEndsAt += ms;
+      clearTimeout(this.timer);
+      this.timer = setTimeout(() => this.impact(), this.impactAt - now);
+    }
+    this.spendPower(slot, kind);
+    this.sendState();
+  }
+
+  finalizeAttack(powers = {}) {
     if (this.phase !== 'attack') return;
     const p = this.players[this.attacker];
     const strokes = this.draft.map((pts) => ({
@@ -187,16 +226,21 @@ export class Game {
     }
     const totalLen = strokes.reduce((s, st) => s + st.len, 0);
     this.summonTime = Math.min(R.SUMMON_MAX, Math.max(R.SUMMON_MIN, R.SUMMON_MIN + totalLen * 0.09));
-    this.spell = { caster: this.attacker, ink: spent, strokes };
+    if (powers.instant) this.spendPower(this.attacker, 'instant');
+    if (powers.mirror) { this.spendPower(this.attacker, 'mirror'); strokes.push(...mirrorStrokes(strokes)); }
+    this.spell = { caster: this.attacker, ink: spent, strokes, instant: !!powers.instant, mirror: !!powers.mirror };
     this.setPhase('summon', this.summonTime + R.SUMMON_HOLD, () => this.launch());
   }
 
   launch() {
     this.shields = [];
     this.shieldInk = 0;
+    this.ultra = false;
+    this.freezeStart = this.freezeEnd = 0;
     for (const p of this.players) p.moveDir = 0;
+    this.flightMs = R.DEFENSE_TIME * 1000 * (this.spell.instant ? R.INSTANT_FACTOR : 1);
     this.launchAt = Date.now();
-    this.impactAt = this.launchAt + R.DEFENSE_TIME * 1000;
+    this.impactAt = this.launchAt + this.flightMs;
     let last = Date.now(), lastSent = 0;
     clearInterval(this.tickTimer);
     this.tickTimer = setInterval(() => {
@@ -206,7 +250,7 @@ export class Game {
       if (d.moveDir) d.x = Math.max(-R.X_LIMIT, Math.min(R.X_LIMIT, d.x + d.moveDir * R.MOVE_SPEED * dt));
       if (now - lastSent > 45) { lastSent = now; this.broadcast({ t: 'pos', x: this.players.map((q) => round3(q.x)) }); }
     }, TICK_MS);
-    this.setPhase('flight', R.DEFENSE_TIME, () => this.impact());
+    this.setPhase('flight', this.flightMs / 1000, () => this.impact());
   }
 
   addShieldPoints(slot, id, pts) {
@@ -230,14 +274,15 @@ export class Game {
   }
 
   impact() {
+    if (this.phase !== 'flight') return;
     clearInterval(this.tickTimer);
     const d = this.players[this.defender];
     d.moveDir = 0;
-    const res = resolveImpact(this.spell.strokes, this.shields, d.x);
+    const res = resolveImpact(this.spell.strokes, this.shields, d.x, this.ultra);
     const damage = Math.min(d.hp, res.damage);
     d.hp = Math.max(0, d.hp - res.damage);
     if (d.hp < 0.5) d.hp = 0;
-    this.result = { damage: round3(res.damage), hitInk: round3(res.hitInk), blockedInk: round3(res.blockedInk), status: res.status, defenderX: d.x, applied: round3(damage) };
+    this.result = { damage: round3(res.damage), hitInk: round3(res.hitInk), blockedInk: round3(res.blockedInk), status: res.status, defenderX: d.x, applied: round3(damage), ultra: !!this.ultra };
     this.setPhase('impact', R.IMPACT_PAUSE, () => this.nextTurn());
   }
 
@@ -267,11 +312,17 @@ export class Game {
       players: this.players.map((p) => p && {
         name: p.name, connected: p.connected, ready: p.ready, rematch: p.rematch,
         hp: round3(p.hp), ink: round3(p.ink), x: round3(p.x),
+        // turns until each power-up is ready (0 = ready now)
+        powers: Object.fromEntries(POWER_NAMES.map((k) => [k, Math.max(0, p.readyAt[k] - this.turn)])),
       }),
       spell: this.spell,
       summonTime: this.summonTime,
       launchAt: this.launchAt,
       impactAt: this.impactAt,
+      flightMs: this.flightMs,
+      freezeStart: this.freezeStart || 0,
+      freezeEnd: this.freezeEnd || 0,
+      ultra: !!this.ultra,
       shields: this.shields,
       result: this.result,
     };

@@ -82,3 +82,9 @@ html, body { margin: 0; height: 100%; overflow: hidden; background: #07040f; col
 .rules { margin: 0; font-size: 2.3vh; color: #d6c8f0; line-height: 1.6; max-width: 70vw; }
 
 #hostKeys { position: fixed; right: 1vw; bottom: 1vh; font-size: 1.4vh; color: #ffffff33; }
+
+/* Time Freeze: icy vignette over the arena */
+body::after { content: ''; position: fixed; inset: 0; pointer-events: none; opacity: 0; transition: opacity .4s;
+  background: radial-gradient(ellipse at center, transparent 45%, #7fd8ff55 100%); box-shadow: inset 0 0 120px #bff0ff88; }
+body.frozen::after { opacity: 1; }
+body.frozen #timer { color: #bff0ff; text-shadow: 0 0 18px #4fc3ff, 0 2px 6px #000; }
