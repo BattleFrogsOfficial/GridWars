@@ -1,0 +1,129 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Inkcast test bench</title>
+<!--SEARCH-->
+<style>
+/* VOICE: a game night, played in one browser window.
+   IDEA: a living room at night: the TV in the middle, a player's phone on each side.
+   PICTURE: the live TV and two live phones are the picture; nothing drawn around them.
+   COLOUR and TYPE: the game's own night purple, crimson for player 1, azure for player 2; Georgia italic title, Trebuchet body.
+   LAYOUT: phone | TV | phone in one row on wide screens; TV on top, phones below on narrow ones. */
+:root{color-scheme:dark;--bg:#0b0618;--ink:#efe6ff;--muted:#a898c8;--p0:#ff4d6d;--p1:#4dc9ff;--line:#ffffff1f}
+*{box-sizing:border-box;min-width:0}
+html{background:var(--bg)}
+body{margin:0;background:radial-gradient(ellipse at 50% 30%,#24124a 0%,var(--bg) 70%) fixed;color:var(--ink);
+  font:15px/1.45 "Trebuchet MS","Segoe UI",system-ui,sans-serif;min-height:100vh;overflow-x:clip}
+header{display:flex;flex-wrap:wrap;align-items:center;gap:10px 22px;padding:14px max(2vw,14px) 6px}
+h1{margin:0;font:italic 700 32px/1.05 Georgia,"Times New Roman",serif;letter-spacing:.02em;text-shadow:0 0 18px #8a5cff}
+.help{flex:1 1 380px;margin:0;color:var(--muted);font-size:14px}
+.help b{color:var(--ink);font-weight:600}
+.btns{display:flex;gap:8px;flex-wrap:wrap}
+button{font:inherit;font-weight:700;color:var(--ink);background:#2a1a4a;border:1px solid #ffffff33;border-radius:10px;padding:0 16px;min-height:44px;cursor:pointer}
+button:hover{background:#3a2566}button:focus-visible{outline:2px solid #c9a8ff;outline-offset:2px}
+.room{display:grid;grid-template-columns:minmax(0,300px) minmax(0,1fr) minmax(0,300px);gap:clamp(12px,2vw,28px);align-items:center;
+  padding:10px max(2vw,14px) 24px;max-width:1700px;margin:0 auto}
+.tv{order:2}.ph0{order:1}.ph1{order:3}
+.tvbox{position:relative;border-radius:14px;padding:10px;background:linear-gradient(#1b1726,#0c0a12);box-shadow:0 0 0 1px #ffffff14,0 30px 60px #0009,0 0 80px #5a2ca833}
+.tvbox iframe{display:block;width:100%;aspect-ratio:16/9;border:0;border-radius:6px;background:#07040f}
+.stand{width:28%;height:14px;margin:0 auto;background:linear-gradient(#1b1726,#0c0a12);border-radius:0 0 10px 10px}
+.phone{display:flex;flex-direction:column;align-items:center;gap:8px}
+.label{display:flex;align-items:center;gap:8px;font-weight:700}
+.dot{width:12px;height:12px;border-radius:50%}
+.ph0 .dot{background:var(--p0);box-shadow:0 0 10px var(--p0)}.ph1 .dot{background:var(--p1);box-shadow:0 0 10px var(--p1)}
+.shell{width:100%;max-width:300px;padding:9px;border-radius:34px;background:linear-gradient(160deg,#2b2638,#121018);box-shadow:0 0 0 1px #ffffff1a,0 24px 50px #000a}
+.ph0 .shell{box-shadow:0 0 0 1px #ff4d6d55,0 24px 50px #000a}.ph1 .shell{box-shadow:0 0 0 1px #4dc9ff55,0 24px 50px #000a}
+.shell iframe{display:block;width:100%;height:min(600px,78vh);border:0;border-radius:26px;background:#120a22}
+.small{font-size:13px;color:var(--muted)}
+.small button{min-height:32px;padding:0 10px;font-size:13px;font-weight:600}
+@media(max-width:1100px){
+  .room{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}
+  .tv{order:0;grid-column:1/-1}
+  .shell iframe{height:min(600px,85vh)}
+}
+@media(max-width:560px){.room{grid-template-columns:minmax(0,1fr)}.shell{max-width:320px}}
+</style>
+</head>
+<body>
+<header>
+  <h1>Inkcast</h1>
+  <p class="help">Both phones: tap <b>I'm ready</b>. Draw spells with the mouse and press <b>Cast!</b>.
+    When a spell flies at you, you have 2 seconds: draw a shield on that phone and hold <b>← →</b> (or A / D) to dodge.</p>
+  <div class="btns">
+    <button id="readyAll" type="button">Ready both</button>
+    <button id="reset" type="button">Back to lobby</button>
+  </div>
+</header>
+
+<main class="room">
+  <section class="phone ph0" aria-label="Player 1 phone">
+    <div class="label"><span class="dot"></span>Player 1 phone</div>
+    <div class="shell"><iframe id="phoneA" src="phone.html" title="Player 1 phone"></iframe></div>
+    <div class="small"><button type="button" data-reload="phoneA">Reload phone</button></div>
+  </section>
+  <section class="tv" aria-label="TV">
+    <div class="tvbox"><iframe id="tv" src="tv.html" title="TV"></iframe></div>
+    <div class="stand"></div>
+  </section>
+  <section class="phone ph1" aria-label="Player 2 phone">
+    <div class="label"><span class="dot"></span>Player 2 phone</div>
+    <div class="shell"><iframe id="phoneB" src="phone.html" title="Player 2 phone"></iframe></div>
+    <div class="small"><button type="button" data-reload="phoneB">Reload phone</button></div>
+  </section>
+</main>
+
+<script type="module">
+import { Game } from './shared/game.js';
+
+// The host page plays the part of the Raspberry Pi server.
+const frames = ['tv', 'phoneA', 'phoneB'].map((id) => document.getElementById(id));
+const conns = new Map();   // iframe window -> { role, slot, id }
+
+function post(win, msg) { try { win.postMessage({ inkcast: 'down', msg }, '*'); } catch {} }
+function broadcast(msg) { for (const win of conns.keys()) post(win, msg); }
+const game = new Game(broadcast);
+// Seat the phones up front so the left phone is always player 1 (crimson).
+game.join('phoneA', '');
+game.join('phoneB', '');
+
+window.addEventListener('message', (e) => {
+  const frame = frames.find((f) => f.contentWindow === e.source);
+  const msg = e.data?.inkcast === 'up' ? e.data.msg : null;
+  if (!frame || !msg || typeof msg !== 'object') return;
+  if (msg.t === 'hello') {
+    const conn = { role: msg.role === 'tv' ? 'tv' : 'phone', slot: -1, id: frame.id };
+    if (conn.role === 'phone') conn.slot = game.join(frame.id, msg.name);
+    conns.set(e.source, conn);
+    post(e.source, { t: 'welcome', slot: conn.slot });
+    post(e.source, game.snapshot());
+    return;
+  }
+  const conn = conns.get(e.source);
+  if (!conn || msg.t === 'ping') return;
+  if (conn.role === 'tv') { if (msg.t === 'reset') game.resetToLobby(); return; }
+  if (conn.slot !== -1) game.handle(conn.slot, msg);
+});
+
+// Screens may have loaded before this script ran: ask each one to say hello.
+for (const f of frames) {
+  const ask = () => { try { f.contentWindow.postMessage({ inkcast: 'hello?' }, '*'); } catch {} };
+  f.addEventListener('load', ask);
+  ask();
+}
+
+document.getElementById('readyAll').addEventListener('click', () => {
+  game.players.forEach((p, slot) => { if (p && !p.ready) game.handle(slot, { t: 'ready', ready: true }); });
+});
+document.getElementById('reset').addEventListener('click', () => game.resetToLobby());
+for (const b of document.querySelectorAll('[data-reload]')) {
+  b.addEventListener('click', () => {
+    const f = document.getElementById(b.dataset.reload);
+    conns.delete(f.contentWindow);
+    f.src = f.src;
+  });
+}
+</script>
+</body>
+</html>

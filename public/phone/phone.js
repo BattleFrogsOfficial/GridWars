@@ -11,9 +11,14 @@ const pad = $('pad');
 const ctx = pad.getContext('2d');
 
 // ---------- identity ----------
-let myId = localStorage.getItem('inkcast.id');
-if (!myId) { myId = Math.random().toString(36).slice(2) + Date.now().toString(36); localStorage.setItem('inkcast.id', myId); }
-$('nameInput').value = localStorage.getItem('inkcast.name') || '';
+// Storage can be missing or throw (private mode, sandboxed frames): fall back to memory.
+const store = {
+  get(k) { try { return localStorage.getItem(k); } catch { return null; } },
+  set(k, v) { try { localStorage.setItem(k, v); } catch {} },
+};
+let myId = store.get('inkcast.id');
+if (!myId) { myId = Math.random().toString(36).slice(2) + Date.now().toString(36); store.set('inkcast.id', myId); }
+$('nameInput').value = store.get('inkcast.name') || '';
 
 let slot = -1;
 let S = null;                 // latest server state
@@ -209,14 +214,14 @@ function flashEmpty() {
 // ---------- buttons ----------
 $('readyBtn').onclick = () => {
   const name = $('nameInput').value.trim();
-  localStorage.setItem('inkcast.name', name);
+  store.set('inkcast.name', name);
   if (slot < 0) return;
   net.send({ t: 'name', name });
   net.send({ t: 'ready', ready: !me()?.ready });
 };
 $('nameInput').addEventListener('change', () => {
   const name = $('nameInput').value.trim();
-  localStorage.setItem('inkcast.name', name);
+  store.set('inkcast.name', name);
   net.send({ t: 'name', name });
 });
 $('undoBtn').onclick = () => { if (!isAttacking()) return; myStrokes.pop(); net.send({ t: 'undo' }); draw(); };
@@ -244,6 +249,15 @@ function holdButton(btn, dir) {
 }
 holdButton($('leftBtn'), -1);
 holdButton($('rightBtn'), 1);
+// Keyboard (desktop testing): ← → or A / D move while you draw the shield with the mouse.
+const KEY_DIR = { ArrowLeft: -1, a: -1, A: -1, ArrowRight: 1, d: 1, D: 1 };
+window.addEventListener('keydown', (e) => {
+  const d = KEY_DIR[e.key];
+  if (!d || e.repeat || !isDefending()) return;
+  e.preventDefault();
+  setMove(d);
+});
+window.addEventListener('keyup', (e) => { if (KEY_DIR[e.key] === moveDir) setMove(0); });
 
 // ---------- UI text / panels ----------
 function show(id, on) { $(id).classList.toggle('hidden', !on); }
