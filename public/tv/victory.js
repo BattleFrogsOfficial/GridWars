@@ -162,7 +162,7 @@ export class Victory {
     if (T < T_UNLEASH) {
       const k = T / T_UNLEASH;
       this.castFx.charge(w, 60 + 200 * k);
-      if (once(0.25) || once(1.4) || once(2.5)) this.castFx.cast(w);
+      if (once(0.25) || once(1.4) || once(2.5)) this.castFx.cast(w, { front: false });
       const c = this.gatherPoint(V);
       this.halo.visible = this.core.visible = true;
       this.halo.position.copy(c); this.core.position.copy(c);

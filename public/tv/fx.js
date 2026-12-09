@@ -99,9 +99,11 @@ export class CastFX {
     });
   }
 
-  cast(i) {
+  // front: false leaves out the upright sigil (the victory close-up looks through where it stands)
+  cast(i, { front = true } = {}) {
     const s = this.slots[i];
     s.castT = 0;
+    s.showFront = front;
     const P = this.particles, orb = this.wizards[i].orbWorld(V);
     // the orb bursts: a sphere of sparks
     for (let k = 0; k < 40; k++) {
@@ -142,7 +144,7 @@ export class CastFX {
       const fade = c < 0.5 ? 1 : Math.max(0, 1 - (c - 0.5) / 0.9);
       s.front.scale.setScalar(0.3 + 2.1 * open);
       s.front.rotation.z = c * 1.6 * (s.dir < 0 ? -1 : 1);
-      s.front.material.opacity = fade * 0.95;
+      s.front.material.opacity = s.showFront ? fade * 0.95 : 0;
       s.floor.scale.setScalar(1 + 2.4 * open);
       s.floor.rotation.z = -c * 0.9;
       s.floor.material.opacity = fade * 0.8;

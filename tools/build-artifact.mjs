@@ -8,7 +8,7 @@ const ROOT = path.dirname(path.dirname(fileURLToPath(import.meta.url)));
 const SRC = path.join(ROOT, 'public');
 const OUT = path.join(ROOT, 'dist', 'artifact');
 const THREE_URL = './vendor/three/three.module.js';   // shipped with the page (MIT, licence kept)
-const SEARCH = '<meta name="claude:search" content="The Sorcerer's Duel test bench: a TV screen and two phone screens side by side for trying a 1v1 drawn-spell sorcerer duel in one browser. Draw spells with mouse-driven fake hands or the mouse, cast them in real time, and watch them fly as trains of light across a split-screen 3D arena.">';
+const SEARCH = '<meta name="claude:search" content="The Sorcerer\'s Duel test bench: a TV screen and two phone screens side by side for trying a 1v1 drawn-spell sorcerer duel in one browser. Draw spells with mouse-driven fake hands or the mouse, cast them in real time, and watch them fly as trains of light across a split-screen 3D arena.">';
 
 fs.rmSync(OUT, { recursive: true, force: true });
 const read = (p) => fs.readFileSync(path.join(ROOT, p), 'utf8');
