@@ -64,6 +64,9 @@ export class Director {
   }
 
   cut(name, shot, t, flyTime) {
+    // a long way between scenic shots (across the lake): a straight cut looks better than a long
+    // flight that spends its middle staring at open water
+    if (name === 'roam' && this.shot && shot(0)[0].distanceTo(this.pos) > 10) flyTime = 0;
     if (this.shot && flyTime > 0) this.flight = { pos: this.pos.clone(), look: this.look.clone(), fov: this.fov, t0: t, dur: flyTime };
     else this.flight = null;
     this.mode = name;
