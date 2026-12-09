@@ -1,11 +1,13 @@
-// TV: renders the arena, follows the server's duel state, and directs the camera.
+// TV: renders the arena and follows the server's real-time duel.
+// During a duel the screen is split: the left half looks over Crimson's shoulder, the right half
+// over Azure's, so each player sees incoming spells head-on. Lobby and victory use one camera.
 
 import * as THREE from 'three';
 import { connect } from '/shared/net.js';
-import { RULES as R, PLAYER_COLORS, flightProgress, isFrozen } from '/shared/rules.js';
+import { RULES as R, PLAYER_COLORS, PIECE, mirrorFor, laneDir, playerZ } from '/shared/rules.js';
 import { buildArena, Particles } from './scene.js';
 import { Wizard } from './wizard.js';
-import { SpellFX, ShieldFX, UltraWall, laneDir, playerZ } from './spell.js';
+import { SpellTrain, ShieldDisc, hitboxFrame } from './spell.js';
 
 const $ = (id) => document.getElementById(id);
 const params = new URLSearchParams(location.search);
@@ -18,29 +20,42 @@ renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, LOW ? 0.75 : 1.5))
 renderer.toneMapping = THREE.ACESFilmicToneMapping;
 renderer.toneMappingExposure = 1.15;
 const scene = new THREE.Scene();
-const camera = new THREE.PerspectiveCamera(50, 16 / 9, 0.1, 1200);
-camera.position.set(16, 7, 0);
 
 const arena = buildArena(scene);
 const particles = new Particles(scene, LOW ? 4000 : 9000);
 const wizards = [new Wizard(0), new Wizard(1)];
-for (const w of wizards) scene.add(w.root);
+for (const w of wizards) { scene.add(w.root); w.setGhost(false); }
+const shields = [0, 1].map((s) => new ShieldDisc(scene, particles, s));
+for (const s of [0, 1]) scene.add(hitboxFrame(s));
 
+// One camera per half plus a full-screen one; each eases toward a wanted pose.
+function makeCam(fov) {
+  const camera = new THREE.PerspectiveCamera(fov, 1, 0.1, 1200);
+  return { camera, pos: new THREE.Vector3(0, 12, 20), look: new THREE.Vector3(0, 1, 0), wantPos: new THREE.Vector3(), wantLook: new THREE.Vector3(), shake: 0 };
+}
+const halfCams = [makeCam(58), makeCam(58)];
+const fullCam = makeCam(50);
+halfCams.forEach((c, s) => { c.pos.set(mirrorFor(s) * 6, 10, playerZ(s) - laneDir(s) * 14); });
+
+let W = 1, H = 1;
 function resize() {
-  const w = window.innerWidth, h = window.innerHeight;
-  renderer.setSize(w, h, false);
-  camera.aspect = w / h;
-  camera.updateProjectionMatrix();
+  W = window.innerWidth; H = window.innerHeight;
+  renderer.setSize(W, H, false);
+  fullCam.camera.aspect = W / H;
+  fullCam.camera.updateProjectionMatrix();
+  for (const c of halfCams) { c.camera.aspect = (W / 2) / H; c.camera.updateProjectionMatrix(); }
 }
 window.addEventListener('resize', resize);
 resize();
 
 // ---------- state ----------
 let S = null;
-let spellFX = null;
-let shieldFX = null;
-let ultraFX = null;
-let shake = 0;
+let T = null;                          // latest tick
+const trains = new Map();              // spell id -> SpellTrain
+const lastCast = [-1e9, -1e9];         // server time of each player's latest cast
+const hitAcc = [0, 0];                 // damage taken, gathered for the next popup
+const blockAcc = [0, 0];
+let popupTimer = 0;
 
 const net = connect({
   hello: () => ({ t: 'hello', role: 'tv' }),
@@ -49,122 +64,102 @@ const net = connect({
 
 function onMessage(m) {
   if (m.t === 'state') onState(m);
-  else if (m.t === 'pos' && S) m.x.forEach((x, i) => { if (S.players[i]) { S.players[i].x = x; wizards[i].targetX = x; } });
-  else if (m.t === 'shields' && S) {
-    S.shields = m.strokes;
-    m.ink.forEach((v, i) => { if (S.players[i]) S.players[i].ink = v; });
-    if (shieldFX) shieldFX.setStrokes(m.strokes);
-    updateHud();
-  }
+  else if (m.t === 'spell') addSpell(m.spell);
+  else if (m.t === 'tick') onTick(m);
 }
 
 const name = (i) => S?.players?.[i]?.name || PLAYER_COLORS[i].name;
+const split = () => S && (S.phase === 'intro' || S.phase === 'duel');
+
+function clearTrains() { for (const tr of trains.values()) tr.dispose(); trains.clear(); }
+
+function addSpell(sp) {
+  if (trains.has(sp.id)) return;
+  trains.set(sp.id, new SpellTrain(scene, particles, sp));
+  lastCast[sp.caster] = Math.max(lastCast[sp.caster], sp.castAt);
+}
 
 function onState(s) {
   const prev = S;
   S = s;
-  const entered = !prev || prev.phase !== s.phase || prev.turn !== s.turn;
-  s.players.forEach((p, i) => { if (p) wizards[i].targetX = p.x; });
-  if (entered) enterPhase(s, prev);
-  else powersChanged(s, prev);
+  if (!prev || prev.phase !== s.phase) enterPhase(s);
+  for (const sp of s.spells || []) addSpell(sp);
+  s.players.forEach((p, i) => shields[i].set(s.phase === 'duel' ? p?.shield : null));
   updateHud();
   updateLobby();
 }
 
-function clearFX() {
-  spellFX?.dispose(); spellFX = null;
-  shieldFX?.dispose(); shieldFX = null;
-  ultraFX?.dispose(); ultraFX = null;
+function onTick(m) {
+  T = m;
+  const now = net.serverNow();
+  for (const [id, i, fate] of m.ev) {
+    const tr = trains.get(id);
+    if (!tr) continue;
+    tr.spell.fate[i] = fate;
+    tr.resolve(i, fate, now);
+    const def = tr.caster ^ 1;
+    if (fate === PIECE.HIT) hitAcc[def] += tr.spell.per;
+    else if (fate === PIECE.BLOCKED) { blockAcc[def] += tr.spell.per; shields[def].flash(); }
+  }
+  if (S?.phase === 'duel') m.shields.forEach((p, i) => shields[i].set(p));
+  for (const i of [0, 1]) {
+    if (hitAcc[i] > 0) {
+      wizards[i].hit(Math.min(1, hitAcc[i] / 12));
+      halfCams[i].shake = Math.min(0.8, halfCams[i].shake + hitAcc[i] / 25);
+    }
+  }
+  // Group a burst of hits into one number per player.
+  if (!popupTimer && (hitAcc[0] || hitAcc[1] || blockAcc[0] || blockAcc[1])) popupTimer = setTimeout(flushPopups, 250);
+  updateHud();
 }
 
-// Defensive power-ups fired during the flight.
-function powersChanged(s, prev) {
-  if (s.phase !== 'flight' || !prev) return;
-  const def = s.attacker ^ 1;
-  if (s.ultra && !prev.ultra) {
-    ultraFX = new UltraWall(scene, particles, def);
-    announce('Ultra Block!', `${name(def)} raises a wall of light`, '#ffb020', 1.6);
-  }
-  if (s.freezeStart && !prev.freezeStart) {
-    announce('Time Freeze!', `${name(def)} stops the spell for ${R.FREEZE_TIME} seconds`, '#7fd8ff', 2);
+function flushPopups() {
+  popupTimer = 0;
+  for (const i of [0, 1]) {
+    const head = new THREE.Vector3(0, 2.3, playerZ(i));
+    if (hitAcc[i] >= 0.5) popup(`−${Math.round(hitAcc[i])}`, head, '', blockAcc[i] >= 0.5 ? `${Math.round(blockAcc[i])} blocked` : '');
+    else if (blockAcc[i] >= 0.5) popup('Blocked!', head, 'block');
+    hitAcc[i] = blockAcc[i] = 0;
   }
 }
 
-function enterPhase(s, prev) {
-  const atk = s.attacker, def = atk ^ 1;
-  const [wa, wd] = [wizards[atk], wizards[def]];
+function enterPhase(s) {
   switch (s.phase) {
     case 'lobby':
-      clearFX();
+      clearTrains();
       for (const w of wizards) w.setState('idle');
       break;
     case 'intro':
-      clearFX();
+      clearTrains();
       for (const w of wizards) w.setState('idle');
-      announce('Duel!', `${name(atk)} strikes first`, '#a070ff', 3.2);
+      halfCams.forEach((c, i) => { c.pos.set(mirrorFor(i) * 7, 9, playerZ(i) - laneDir(i) * 15); c.look.set(0, 1, 0); });
+      announce('Duel!', 'Cast whenever you like · ink refills on its own', '#a070ff', 3.2);
       break;
-    case 'attack':
-      clearFX();
-      wa.setState('conjure');
-      wd.setState('idle');
-      announce(`${name(atk)}`, s.regen > 0 ? `conjures a spell · +${Math.round(s.regen)} ink` : 'conjures a spell…', PLAYER_COLORS[atk].css, 2.2);
+    case 'duel':
+      announce('Begin!', '', '#a070ff', 1.2);
       break;
-    case 'summon':
-      clearFX();
-      spellFX = new SpellFX(scene, particles, s.spell, def);
-      wa.setState('summon');
-      wd.setState('idle');
-      if (s.spell.instant || s.spell.mirror) {
-        const tags = [s.spell.mirror && 'Mirrored', s.spell.instant && 'Instant'].filter(Boolean).join(' + ');
-        announce(`${tags} spell!`, s.spell.instant ? `${name(def)} gets only ${(R.DEFENSE_TIME * R.INSTANT_FACTOR).toFixed(1)}s to react` : 'Reflected down the centre, free of ink', PLAYER_COLORS[atk].css, 2);
-      }
-      break;
-    case 'flight':
-      if (!spellFX && s.spell) { spellFX = new SpellFX(scene, particles, s.spell, def); }
-      spellFX?.launch();
-      shieldFX?.dispose();
-      shieldFX = new ShieldFX(scene, particles, def);
-      if (s.shields?.length) shieldFX.setStrokes(s.shields);
-      wa.setState('launch');
-      wd.setState('defend');
-      announce(s.spell?.instant ? 'Instant!' : 'Defend!', `${name(def)}: shield and dodge!`, PLAYER_COLORS[def].css, 1.6);
-      if (s.ultra && !ultraFX) ultraFX = new UltraWall(scene, particles, def);
-      break;
-    case 'impact': {
-      const r = s.result || {};
-      wa.setState('idle');
-      wd.setState('idle');
-      if (r.fizzle) { announce('Fizzle…', `${name(atk)} cast nothing`, '#777', 1.8); break; }
-      spellFX?.explode(r.status);
-      spellFX = null;
-      if (shieldFX) { if (r.blockedInk > 0) shieldFX.flash(); shieldFX.startFade(); }
-      if (ultraFX) { ultraFX.flash(); ultraFX.startFade(); }
-      const head = new THREE.Vector3(wd.x, 2.0, playerZ(def));
-      if (r.ultra) { popup('Ultra Block!', head, 'block'); shake = 0.3; }
-      else if (r.damage > 0) {
-        wd.hit(r.damage / 40);
-        shake = Math.min(1, 0.25 + r.damage / 40);
-        popup(`−${Math.round(r.damage)}`, head, '', r.blockedInk > 0 ? `${Math.round(r.blockedInk * R.DAMAGE_PER_INK)} shielded` : '');
-        burstAt(head, r.damage);
-      } else if (r.blockedInk > 0) popup('Blocked!', head, 'block');
-      else popup('Dodged!', head, 'block');
-      break;
-    }
     case 'gameover':
-      wizards[s.winner].setState('victory');
-      wizards[s.winner ^ 1].setState('ko');
-      announce(`${name(s.winner)} wins!`, 'Tap Rematch on both phones to duel again', PLAYER_COLORS[s.winner].css, 6);
+      if (s.winner === -1) {
+        for (const w of wizards) w.setState('ko');
+        announce('Draw!', 'Tap Rematch on both phones to duel again', '#a070ff', 6);
+      } else {
+        wizards[s.winner].setState('victory');
+        wizards[s.winner ^ 1].setState('ko');
+        announce(`${name(s.winner)} wins!`, 'Tap Rematch on both phones to duel again', PLAYER_COLORS[s.winner].css, 6);
+      }
+      fullCam.pos.copy(halfCams[0].pos);
       break;
   }
 }
 
-function burstAt(pos, dmg) {
-  const n = Math.min(300, 40 + dmg * 6);
-  const c = new THREE.Color(1, 0.3, 0.2), w = new THREE.Color(1, 1, 1);
-  for (let i = 0; i < n; i++) {
-    const a = Math.random() * Math.PI * 2, b = Math.random() * Math.PI - Math.PI / 2, sp = 2 + Math.random() * 5;
-    particles.emit(pos.x, pos.y - 0.6, pos.z, Math.cos(a) * Math.cos(b) * sp, Math.sin(b) * sp + 1, Math.sin(a) * Math.cos(b) * sp,
-      i % 3 ? c : w, 0.4 + Math.random() * 0.5, 0.6 + Math.random() * 0.8, { gravity: 4, drag: 1.4 });
+// Wizard poses follow what each player is doing right now.
+function poseWizards(now) {
+  if (S?.phase !== 'duel') return;
+  for (const i of [0, 1]) {
+    const since = (now - lastCast[i]) / 1000;
+    const drafting = (T?.draft?.[i] ?? 0) > 0;
+    const shielded = !!(T?.shields?.[i]);
+    wizards[i].setState(since < R.CAST_HOLD ? 'summon' : since < R.CAST_HOLD + 0.5 ? 'launch' : drafting ? 'conjure' : shielded ? 'defend' : 'idle');
   }
 }
 
@@ -179,32 +174,17 @@ function setMeter(el, value, max) {
 
 function updateHud() {
   if (!S) return;
-  $('hud').classList.toggle('hidden', S.phase === 'lobby');
+  const showHud = S.phase !== 'lobby';
+  $('hud').classList.toggle('hidden', !showHud);
+  document.body.classList.toggle('split', !!split());
   S.players.forEach((p, i) => {
     const el = $('pl' + i);
     el.querySelector('.nm').textContent = p ? p.name : 'Waiting…';
     el.querySelector('.conn').textContent = p && !p.connected ? '⚠ wand lost' : '';
-    el.classList.toggle('turn', S.attacker === i && ['attack', 'summon', 'flight'].includes(S.phase));
-    setMeter(el.querySelector('.hp'), p?.hp ?? 0, R.HP_MAX);
-    setMeter(el.querySelector('.ink'), p?.ink ?? 0, R.INK_MAX);
+    const live = T && S.phase === 'duel';
+    setMeter(el.querySelector('.hp'), live ? T.hp[i] : p?.hp ?? 0, R.HP_MAX);
+    setMeter(el.querySelector('.ink'), live ? T.ink[i] : p?.ink ?? 0, R.INK_MAX);
   });
-  const atk = S.attacker, def = atk ^ 1;
-  $('phase').textContent = {
-    lobby: '', intro: 'Get ready', attack: `${name(atk)} conjures`, summon: 'The spell awakens',
-    flight: `${name(def)} defends`, impact: 'Impact', gameover: 'Duel over',
-  }[S.phase] || '';
-}
-
-function updateTimer() {
-  if (!S) return;
-  const t = $('timer');
-  if ((S.phase === 'attack' || S.phase === 'flight') && S.phaseEndsAt) {
-    const left = Math.max(0, S.phaseEndsAt - net.serverNow()) / 1000;
-    const frozen = S.phase === 'flight' && isFrozen(net.serverNow(), S);
-    t.textContent = frozen ? `frozen ${((S.freezeEnd - net.serverNow()) / 1000).toFixed(1)}` : S.phase === 'flight' ? left.toFixed(1) : Math.ceil(left);
-    document.body.classList.toggle('frozen', frozen);
-    t.classList.toggle('urgent', !frozen && (S.phase === 'flight' || left < 5));
-  } else { t.textContent = ''; document.body.classList.remove('frozen'); }
 }
 
 let annTimer = 0;
@@ -221,16 +201,21 @@ function announce(main, sub, color, dur = 2) {
   annTimer = setTimeout(() => el.classList.remove('show'), dur * 1000);
 }
 
+// Show a number over a world point in every view where that point is on screen.
 function popup(text, worldPos, cls, sub = '') {
-  const v = worldPos.clone().project(camera);
-  const el = document.createElement('div');
-  el.className = 'popup ' + cls;
-  el.textContent = text;
-  if (sub) { const s = document.createElement('small'); s.textContent = sub; el.appendChild(s); }
-  el.style.left = ((v.x + 1) / 2 * 100) + '%';
-  el.style.top = ((1 - v.y) / 2 * 100) + '%';
-  $('popups').appendChild(el);
-  setTimeout(() => el.remove(), 2000);
+  const views = split() ? halfCams.map((c, i) => [c.camera, i * 0.5, 0.5]) : [[fullCam.camera, 0, 1]];
+  for (const [camera, x0, w] of views) {
+    const v = worldPos.clone().project(camera);
+    if (v.z > 1 || Math.abs(v.x) > 1 || Math.abs(v.y) > 1) continue;
+    const el = document.createElement('div');
+    el.className = 'popup ' + cls;
+    el.textContent = text;
+    if (sub) { const s = document.createElement('small'); s.textContent = sub; el.appendChild(s); }
+    el.style.left = ((x0 + (v.x + 1) / 2 * w) * 100) + '%';
+    el.style.top = ((1 - v.y) / 2 * 100) + '%';
+    $('popups').appendChild(el);
+    setTimeout(() => el.remove(), 2000);
+  }
 }
 
 // ---------- lobby ----------
@@ -239,7 +224,7 @@ async function loadJoin() {
   try {
     const j = await (await fetch('/api/join')).json();
     $('qr').innerHTML = j.svg;
-    $('joinUrl').textContent = j.url.replace(/^http:\/\//, '').replace(/\/$/, '');
+    $('joinUrl').textContent = j.url.replace(/^https?:\/\//, '').replace(/\/$/, '');
     joinLoaded = true;
   } catch { setTimeout(loadJoin, 2000); }
 }
@@ -265,62 +250,38 @@ window.addEventListener('keydown', (e) => {
 });
 
 // ---------- camera director ----------
-const camPos = new THREE.Vector3(16, 7, 0), camLook = new THREE.Vector3(0, 1, 0);
-const wantPos = new THREE.Vector3(), wantLook = new THREE.Vector3();
-const orb = new THREE.Vector3();
+function directHalf(c, s, t) {
+  // Over the player's right shoulder (screen right for that player), looking down the lane.
+  const z = playerZ(s), f = laneDir(s);
+  c.wantPos.set(mirrorFor(s) * 1.3, 3.9 + Math.sin(t * 0.4 + s) * 0.05, z - f * 5);
+  c.wantLook.set(0, 1.25, z + f * 10);
+  return S?.phase === 'intro' ? 1.4 : 3;
+}
 
-function direct(t) {
-  const phase = S?.phase || 'lobby';
-  const atk = S?.attacker ?? 0, def = atk ^ 1;
-  const za = playerZ(atk), zd = playerZ(def), f = laneDir(atk);
-  let lerp = 1.6;
-  switch (phase) {
-    case 'lobby': {
-      const a = t * 0.08;
-      wantPos.set(Math.cos(a) * 22, 8 + Math.sin(t * 0.2), Math.sin(a) * 22);
-      wantLook.set(0, 0.5, 0);
-      lerp = 1;
-      break;
-    }
-    case 'intro': {
-      const k = Math.min(1, (net.serverNow() - S.phaseStart) / 3000);
-      wantPos.set(14 - k * 3, 4 + (1 - k) * 4, 0);
-      wantLook.set(0, 1.2, 0);
-      break;
-    }
-    case 'attack':
-      // three-quarter view leaning toward the caster
-      wantPos.set(6.5 + Math.sin(t * 0.3) * 0.4, 3.2, za + f * 5.5);
-      wantLook.set(0, 1.5, za + f * 0.8);
-      break;
-    case 'summon':
-      // over the caster's shoulder, looking at the drawing as they drew it
-      wantPos.set(2.2, 4.9, za - f * 5.2);
-      wantLook.set(0, 1.7, za + f * R.SPELL_SPAWN_OFFSET);
-      lerp = 2.5;
-      break;
-    case 'flight': {
-      const p = Math.min(1, flightProgress(net.serverNow(), S));
-      const sz = za + f * R.SPELL_SPAWN_OFFSET + (zd - za) * (0.25 * p + 0.75 * p * p);
-      wantPos.set(4.8, 2.9, sz - f * 5.5);
-      wantLook.set(0, 1.4, zd);
-      lerp = 4;
-      break;
-    }
-    case 'impact':
-      wantPos.set(5.5, 2.8, zd - f * 6.5);
-      wantLook.set(wizards[def].x * 0.5, 1.3, zd);
-      lerp = 3;
-      break;
-    case 'gameover': {
-      const w = wizards[S.winner];
-      const a = t * 0.25;
-      wantPos.set(w.x + Math.cos(a) * 6, 2.6, w.root.position.z + Math.sin(a) * 6);
-      wantLook.set(w.x, 1.3, w.root.position.z);
-      break;
-    }
+function directFull(c, t) {
+  if (S?.phase === 'gameover' && S.winner !== -1) {
+    const w = wizards[S.winner], z = w.root.position.z, a = t * 0.25;
+    c.wantPos.set(Math.cos(a) * 6, 2.6, z + Math.sin(a) * 6);
+    c.wantLook.set(0, 1.3, z);
+    return 1.6;
   }
-  return lerp;
+  const a = t * 0.08;
+  c.wantPos.set(Math.cos(a) * 22, 8 + Math.sin(t * 0.2), Math.sin(a) * 22);
+  c.wantLook.set(0, 0.5, 0);
+  return 1;
+}
+
+function stepCam(c, lerp, dt) {
+  const k = 1 - Math.exp(-lerp * dt);
+  c.pos.lerp(c.wantPos, k);
+  c.look.lerp(c.wantLook, k);
+  c.camera.position.copy(c.pos);
+  if (c.shake > 0) {
+    c.shake = Math.max(0, c.shake - dt * 1.5);
+    c.camera.position.x += (Math.random() - 0.5) * c.shake * 0.4;
+    c.camera.position.y += (Math.random() - 0.5) * c.shake * 0.4;
+  }
+  c.camera.lookAt(c.look);
 }
 
 // ---------- main loop ----------
@@ -331,41 +292,34 @@ function frame() {
   const dt = Math.min(0.05, (nowMs - lastFrame) / 1000);
   lastFrame = nowMs;
   const t = (nowMs - t0) / 1000;
-  if (S) {
-    const now = net.serverNow();
-    const atk = S.attacker;
-    if (spellFX) {
-      const reveal = S.phase === 'summon' ? Math.min(1, (now - S.phaseStart) / (S.summonTime * 1000)) : 1;
-      const flight = S.phase === 'flight' ? flightProgress(now, S) : 0;
-      spellFX.update(t, dt, { reveal, flight, frozen: S.phase === 'flight' && isFrozen(now, S), orb: wizards[atk].orbWorld(orb) });
-    }
-    shieldFX?.update(t, dt);
-    ultraFX?.update(t, dt);
-    arena.pedestals.forEach((p, i) => p.update(t, S.phase !== 'lobby' && S.attacker === i && ['attack', 'summon'].includes(S.phase)));
-    // conjuring sparkles at the caster's staff
-    if (S.phase === 'attack') {
-      wizards[atk].orbWorld(orb);
-      const c = new THREE.Color(PLAYER_COLORS[atk].glow);
-      for (let i = 0; i < 2; i++) particles.emit(orb.x, orb.y, orb.z, (Math.random() - 0.5), Math.random() * 0.8, (Math.random() - 0.5), c, 0.22, 0.8, { gravity: -0.3 });
-    }
-    updateTimer();
+  const now = net.serverNow();
+  for (const [id, tr] of trains) {
+    if (!tr.update(now, dt) && now - tr.spell.castAt > 1000) { tr.dispose(); trains.delete(id); }
   }
+  poseWizards(now);
+  for (const s of shields) s.update(t, dt);
+  arena.pedestals.forEach((p, i) => p.update(t, S?.phase === 'duel' && now - lastCast[i] < 1500));
   for (const w of wizards) w.update(t, dt);
   arena.update(t);
   particles.update(dt, renderer.domElement.height);
 
-  const lerp = direct(t);
-  const k = 1 - Math.exp(-lerp * dt);
-  camPos.lerp(wantPos, k);
-  camLook.lerp(wantLook, k);
-  camera.position.copy(camPos);
-  if (shake > 0) {
-    shake = Math.max(0, shake - dt * 1.5);
-    camera.position.x += (Math.random() - 0.5) * shake * 0.5;
-    camera.position.y += (Math.random() - 0.5) * shake * 0.5;
+  if (split()) {
+    renderer.setScissorTest(true);
+    halfCams.forEach((c, s) => {
+      stepCam(c, directHalf(c, s, t), dt);
+      const x = s * Math.floor(W / 2), w = s ? W - Math.floor(W / 2) : Math.floor(W / 2);
+      renderer.setViewport(x, 0, w, H);
+      renderer.setScissor(x, 0, w, H);
+      wizards[s].setGhost(true);
+      renderer.render(scene, c.camera);
+      wizards[s].setGhost(false);
+    });
+    renderer.setScissorTest(false);
+  } else {
+    stepCam(fullCam, directFull(fullCam, t), dt);
+    renderer.setViewport(0, 0, W, H);
+    renderer.render(scene, fullCam.camera);
   }
-  camera.lookAt(camLook);
-  renderer.render(scene, camera);
   requestAnimationFrame(frame);
 }
 requestAnimationFrame(frame);

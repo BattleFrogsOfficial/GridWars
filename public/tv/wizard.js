@@ -1,4 +1,4 @@
-// Procedural sorcerer. Proportions match BODY in rules.js so what you see is what gets hit.
+// Procedural sorcerer. Stands still on the pedestal; the (larger) hitbox lives in rules.js.
 
 import * as THREE from 'three';
 import { BODY, PLAYER_COLORS, RULES as R } from '/shared/rules.js';
@@ -124,6 +124,17 @@ export class Wizard {
     this.tmp = new THREE.Vector3();
   }
 
+  // Seen from behind in its own player's view, the wizard turns see-through so it hides nothing.
+  setGhost(on) {
+    if (this.ghost === on) return;
+    this.ghost = on;
+    for (const m of [...this.mats, this.orbMat]) {
+      m.transparent = true;            // fixed, so toggling never needs a shader rebuild
+      m.opacity = on ? 0.35 : 1;
+      m.depthWrite = !on;
+    }
+  }
+
   setState(s) { if (s !== this.state) { this.state = s; this.stateT = 0; } }
   hit(strength) { this.flash = 1; this.knock = Math.min(1, 0.3 + strength); }
 
@@ -131,8 +142,6 @@ export class Wizard {
 
   update(t, dt) {
     this.stateT += dt;
-    this.x += (this.targetX - this.x) * Math.min(1, dt * 14);
-    this.root.position.x = this.x;
     const st = this.state;
     const bob = Math.sin(t * 2 + this.slot) * 0.03;
 

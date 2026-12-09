@@ -50,7 +50,6 @@ button:disabled { opacity: .4; }
 #phaseLine { display: flex; justify-content: space-between; align-items: baseline; font-weight: bold; font-size: 18px; padding: 0 2px; }
 #phaseText { color: var(--me-glow); text-shadow: 0 0 10px var(--me); }
 #timerText { font-variant-numeric: tabular-nums; color: var(--muted); }
-#timerBar { height: 5px; border-radius: 3px; background: #ffffff14; overflow: hidden; }
 #timerFill { display: block; height: 100%; width: 0; background: var(--me); }
 #timerBar.urgent #timerFill { background: #ff4d4d; }
 
@@ -72,21 +71,18 @@ button:disabled { opacity: .4; }
 #inkMeter small { font-size: 10px; color: var(--muted); letter-spacing: 1px; }
 #inkMeter.empty #inkText { color: #ff6b6b; }
 
+#cam { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; transform: scaleX(-1); }
+#cam + #pad { position: relative; background: transparent; }
+#phaseSub { color: var(--muted); font-size: 14px; font-weight: normal; }
+
+#hands { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; justify-content: center; }
+.chip { font-size: 13px; padding: 4px 10px; border-radius: 999px; background: #1f6b3e; border: 1px solid #6dff9b88; }
+.chip.lost { background: #6b1f2a; border-color: #ff6b7a88; animation: blink 1s infinite; }
+.caminfo { font-size: 11px; color: var(--muted); }
+.hint { margin: 0; text-align: center; color: var(--muted); font-size: 13px; }
+
 #controls { padding-bottom: 6px; }
 .ctl { display: flex; gap: 8px; align-items: stretch; }
 .ctl button { flex: 1; font-size: 18px; }
 #castBtn { flex: 1.6; font-size: 22px; }
-.move { font-size: 30px !important; }
-.hint { flex: 1; text-align: center; align-self: center; color: var(--muted); font-size: 14px; }
-
-.ctlcol { display: flex; flex-direction: column; gap: 8px; }
-.powers button { min-height: 46px; padding: 6px 8px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 1px; }
-.power b { font-size: 15px; }
-.power small { font-size: 11px; font-weight: normal; color: var(--muted); }
-.power[aria-pressed="true"] { background: linear-gradient(180deg, #ffd45a, #c98a12); border-color: #fff0b0; color: #2a1600; text-shadow: none; }
-.power[aria-pressed="true"] small { color: #4a2c00; }
-.power.used { background: linear-gradient(180deg, #ffd45a, #c98a12); border-color: #fff0b0; color: #2a1600; }
-.power.used small { color: #4a2c00; }
-#pw-freeze.used { background: linear-gradient(180deg, #c9f3ff, #4aa8d8); border-color: #eafcff; color: #04202e; }
-#pw-freeze.used small { color: #04202e; }
-.move { min-height: 64px; }
+#camBtn.on { background: #2f8f55; border-color: #8fffb5; }

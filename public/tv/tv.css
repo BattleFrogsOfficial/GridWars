@@ -15,8 +15,6 @@ html, body { margin: 0; height: 100%; overflow: hidden; background: #07040f; col
 #pl0 .dot, #slot0 .dot { background: var(--p0); box-shadow: 0 0 12px var(--p0); }
 #pl1 .dot, #slot1 .dot { background: var(--p1); box-shadow: 0 0 12px var(--p1); }
 .conn { font-size: 1.8vh; color: #ff7070; }
-.pl.turn .nm { color: #fff; text-shadow: 0 0 14px currentColor, 0 2px 6px #000; }
-#pl0.turn .nm { color: #ffd0d8; } #pl1.turn .nm { color: #d0f1ff; }
 .meter { position: relative; width: 100%; height: 3.2vh; border-radius: 1.6vh; background: #140c26cc; border: 2px solid #ffffff2a; overflow: hidden; }
 .meter.ink { height: 2vh; width: 80%; }
 .meter i { position: absolute; top: 0; bottom: 0; left: 0; width: 100%; transition: width .5s cubic-bezier(.2,.8,.2,1); }
@@ -29,10 +27,10 @@ html, body { margin: 0; height: 100%; overflow: hidden; background: #07040f; col
 .pl.right .meter b { left: auto; right: 1vw; } .pl.right .meter em { right: auto; left: 1vw; }
 .meter.ink b, .meter.ink em { font-size: 1.3vh; }
 
-#center { text-align: center; padding-top: .5vh; }
-#phase { font-size: 3vh; font-weight: bold; letter-spacing: .15em; text-transform: uppercase; text-shadow: 0 0 16px #a070ff, 0 2px 6px #000; }
-#timer { font-size: 6vh; font-weight: bold; font-variant-numeric: tabular-nums; text-shadow: 0 0 18px #a070ff, 0 2px 6px #000; }
-#timer.urgent { color: #ff6b6b; }
+#divider { position: fixed; top: 0; bottom: 0; left: 50%; width: 4px; margin-left: -2px; pointer-events: none; opacity: 0;
+  background: linear-gradient(180deg, var(--p0), #a070ff, var(--p1)); box-shadow: 0 0 14px #a070ff; transition: opacity .6s; }
+body.split #divider { opacity: 1; }
+.pl { width: 21vw; }
 
 /* ---------- announcements ---------- */
 #announce { position: fixed; left: 0; right: 0; top: 30vh; text-align: center; pointer-events: none; opacity: 0; }
@@ -83,8 +81,3 @@ html, body { margin: 0; height: 100%; overflow: hidden; background: #07040f; col
 
 #hostKeys { position: fixed; right: 1vw; bottom: 1vh; font-size: 1.4vh; color: #ffffff33; }
 
-/* Time Freeze: icy vignette over the arena */
-body::after { content: ''; position: fixed; inset: 0; pointer-events: none; opacity: 0; transition: opacity .4s;
-  background: radial-gradient(ellipse at center, transparent 45%, #7fd8ff55 100%); box-shadow: inset 0 0 120px #bff0ff88; }
-body.frozen::after { opacity: 1; }
-body.frozen #timer { color: #bff0ff; text-shadow: 0 0 18px #4fc3ff, 0 2px 6px #000; }

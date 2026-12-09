@@ -4,7 +4,7 @@
 import * as THREE from 'three';
 import { RULES as R, PLAYER_COLORS } from '/shared/rules.js';
 
-export const PEDESTAL_R = R.X_LIMIT + 0.55;
+export const PEDESTAL_R = R.HITBOX.halfW + 0.9;
 
 function rand(a, b) { return a + Math.random() * (b - a); }
 

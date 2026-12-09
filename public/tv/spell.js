@@ -1,313 +1,184 @@
-// Spell and shield visuals: the drawing traced to life in glowing light, the flight down the
-// lane, and the impact (blocked parts shatter on the shield, hits explode, misses fly past).
+// Spell trains, shields and hitboxes.
+//
+// A cast drawing appears all at once in front of its caster, then leaves as a "roller coaster":
+// each piece departs in drawing order and keeps its x/y offset, so the drawing streams down the
+// lane like a train. Every piece is resolved separately by the server: blocked by the shield,
+// hit the hitbox, missed (flies past), or collided with an enemy piece (dissipates in the air).
 
 import * as THREE from 'three';
-import { RULES as R, PLAYER_COLORS } from '/shared/rules.js';
+import { RULES as R, PLAYER_COLORS, PIECE, pieceZ, laneDir, playerZ, shieldZ } from '/shared/rules.js';
 
 const WHITE = new THREE.Color(1, 1, 1);
 const GOLD = new THREE.Color(1, 0.8, 0.3);
-const RED = new THREE.Color(1, 0.2, 0.15);
-const ICE = new THREE.Color(0.6, 0.9, 1);
+const RED = new THREE.Color(1, 0.25, 0.15);
+const MIST = new THREE.Color(0.75, 0.7, 1);
 
-export const laneDir = (slot) => (slot === 0 ? -1 : 1);       // +/-Z direction from slot toward its rival
-export const playerZ = (slot) => (slot === 0 ? R.PLAYER_Z : -R.PLAYER_Z);
-export const shieldZ = (defender) => playerZ(defender) + laneDir(defender) * 0.75;
+const BEAD = new THREE.IcosahedronGeometry(1, 1);
+const M = new THREE.Matrix4();
+const Q = new THREE.Quaternion();
+const V = new THREE.Vector3();
+const SC = new THREE.Vector3();
 
-function tubeFor(pts, radius, z = 0) {
-  if (pts.length === 1) {
-    return { geo: new THREE.SphereGeometry(radius, 10, 8).translate(pts[0][0], pts[0][1], z), segs: 1, curve: null, radial: 0 };
-  }
-  const curve = new THREE.CatmullRomCurve3(pts.map(([x, y]) => new THREE.Vector3(x, y, z)), false, 'centripetal');
-  const segs = Math.min(500, Math.max(4, (pts.length - 1) * 2));
-  return { geo: new THREE.TubeGeometry(curve, segs, radius, 6, false), segs, curve, radial: 6 };
-}
+const APPEAR_MS = 220;
+const MISS_FLY = 7;          // how far past the defender a missed piece keeps flying
 
-export class SpellFX {
-  constructor(scene, particles, spell, defenderSlot) {
+export class SpellTrain {
+  constructor(scene, particles, spell) {
     this.scene = scene;
     this.particles = particles;
+    this.spell = spell;
     this.caster = spell.caster;
-    this.defender = defenderSlot;
     this.dir = laneDir(this.caster);
-    this.startZ = playerZ(this.caster) + this.dir * R.SPELL_SPAWN_OFFSET;
-    this.endZ = shieldZ(this.defender);
+    const n = spell.pieces.length;
     const pc = PLAYER_COLORS[this.caster];
     this.color = new THREE.Color(pc.hex);
     this.glow = new THREE.Color(pc.glow);
 
-    this.group = new THREE.Group();
-    this.group.position.z = this.startZ;
-    scene.add(this.group);
-
-    this.coreMat = new THREE.MeshBasicMaterial({ color: this.glow.clone().lerp(WHITE, 0.7) });
+    this.coreMat = new THREE.MeshBasicMaterial({ color: this.glow.clone().lerp(WHITE, 0.35) });
     this.haloMat = new THREE.MeshBasicMaterial({ color: this.color, transparent: true, opacity: 0.45, blending: THREE.AdditiveBlending, depthWrite: false });
-    this.outerMat = new THREE.MeshBasicMaterial({ color: this.color, transparent: true, opacity: 0.14, blending: THREE.AdditiveBlending, depthWrite: false });
-
-    this.strokes = spell.strokes.map((st) => {
-      const core = tubeFor(st.samples, R.SPELL_RADIUS * 0.75);
-      const halo = tubeFor(st.samples, R.SPELL_RADIUS * 1.9);
-      const outer = tubeFor(st.samples, R.SPELL_RADIUS * 4.2);
-      const meshes = [new THREE.Mesh(core.geo, this.coreMat), new THREE.Mesh(halo.geo, this.haloMat), new THREE.Mesh(outer.geo, this.outerMat)];
-      for (const m of meshes) { m.visible = false; this.group.add(m); }
-      const len = st.samples.length;
-      return { samples: st.samples, curve: core.curve, segs: core.segs, meshes, tubes: [core, halo, outer], weight: len * R.SAMPLE_SPACING + 0.15, mirrorOf: st.mirrorOf };
-    });
-    // Mirrored copies trace at the same moment as the stroke they reflect.
-    const originals = this.strokes.filter((s) => s.mirrorOf === undefined);
-    const total = originals.reduce((s, x) => s + x.weight, 0);
-    let acc = 0;
-    for (const s of originals) { s.from = acc / total; acc += s.weight; s.to = acc / total; }
-    for (const s of this.strokes) if (s.mirrorOf !== undefined) { s.from = this.strokes[s.mirrorOf].from; s.to = this.strokes[s.mirrorOf].to; }
-    this.instant = !!spell.instant;
-    this.allSamples = this.strokes.flatMap((s) => s.samples);
-
-    // Beam from the caster's staff to the pen tip while the drawing comes alive.
-    this.beam = new THREE.Mesh(new THREE.CylinderGeometry(0.02, 0.02, 1, 6, 1, true).translate(0, 0.5, 0).rotateX(Math.PI / 2),
-      new THREE.MeshBasicMaterial({ color: this.glow, transparent: true, opacity: 0.7, blending: THREE.AdditiveBlending, depthWrite: false }));
-    this.beam.visible = false;
-    scene.add(this.beam);
-
-    this.reveal = 0;
-    this.mode = 'summon';
-    this.tip = new THREE.Vector3();
-    this.tmp = new THREE.Vector3();
-    this.done = false;
+    this.core = new THREE.InstancedMesh(BEAD, this.coreMat, n);
+    this.halo = new THREE.InstancedMesh(BEAD, this.haloMat, n);
+    for (const m of [this.core, this.halo]) {
+      m.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+      m.frustumCulled = false;
+      scene.add(m);
+    }
+    // 0 = shown, 1 = gone. Pieces the server already resolved (reconnect) start gone, except misses.
+    this.gone = new Uint8Array(n);
+    this.missedAt = new Float32Array(n).fill(-1);
+    spell.fate.forEach((f, i) => { if (f !== PIECE.FLYING && f !== PIECE.MISSED) this.gone[i] = 1; });
+    this.endZ = playerZ(this.caster ^ 1) + this.dir * MISS_FLY;
   }
 
-  // frac 0..1 of the drawing traced so far
-  setReveal(frac) {
-    this.reveal = frac;
-    let tipSet = false;
-    for (const s of this.strokes) {
-      const local = Math.max(0, Math.min(1, (frac - s.from) / (s.to - s.from)));
+  piecePos(i, now, out) {
+    const [x, y, s] = this.spell.pieces[i];
+    return out.set(x, y, pieceZ(this.caster, now - this.spell.castAt, s));
+  }
+
+  // Called when the server reports a piece's fate.
+  resolve(i, fate, now) {
+    if (this.gone[i]) return;
+    const p = this.piecePos(i, now, V);
+    const P = this.particles;
+    if (fate === PIECE.MISSED) return;          // keeps flying past; faded in update()
+    this.gone[i] = 1;
+    if (fate === PIECE.BLOCKED) {
+      for (let k = 0; k < 4; k++) {
+        P.emit(p.x, p.y, p.z, (Math.random() - 0.5) * 4, (Math.random() - 0.2) * 3, -this.dir * Math.random() * 3,
+          k ? GOLD : WHITE, 0.25 + Math.random() * 0.2, 0.4 + Math.random() * 0.4, { gravity: 5, drag: 1.5 });
+      }
+    } else if (fate === PIECE.HIT) {
+      for (let k = 0; k < 5; k++) {
+        P.emit(p.x, p.y, p.z, (Math.random() - 0.5) * 5, Math.random() * 4, (Math.random() - 0.5) * 3,
+          k % 2 ? RED : this.glow, 0.3 + Math.random() * 0.3, 0.5 + Math.random() * 0.5, { gravity: 4, drag: 1.4 });
+      }
+    } else if (fate === PIECE.COLLIDED) {
+      // Dissipate: a soft, slow puff that drifts upward and fades.
       for (let k = 0; k < 3; k++) {
-        const m = s.meshes[k], tb = s.tubes[k];
-        m.visible = local > 0;
-        if (tb.curve) m.geometry.setDrawRange(0, Math.ceil(local * tb.segs) * tb.radial * 6);
-      }
-      if (local > 0 && local < 1 && !tipSet) {
-        tipSet = true;
-        if (s.curve) s.curve.getPointAt(local, this.tip); else this.tip.set(s.samples[0][0], s.samples[0][1], 0);
-        this.tip.z += this.group.position.z;
-      }
-    }
-    this.tipActive = tipSet;
-  }
-
-  update(t, dt, info) {
-    if (this.done) return;
-    const P = this.particles;
-    const g = this.group.position;
-    if (this.mode === 'summon') {
-      this.setReveal(info.reveal);
-      const holding = info.reveal >= 1;
-      this.haloMat.opacity = holding ? 0.5 + 0.25 * Math.sin(t * 10) : 0.45;
-      this.outerMat.opacity = holding ? 0.18 + 0.1 * Math.sin(t * 10) : 0.12;
-      g.y = holding ? Math.sin(t * 3) * 0.05 : 0;
-      if (this.tipActive) {
-        for (let i = 0; i < 6; i++) {
-          P.emit(this.tip.x, this.tip.y, this.tip.z, (Math.random() - 0.5) * 1.6, Math.random() * 1.4, (Math.random() - 0.5) * 1.6,
-            Math.random() < 0.5 ? WHITE : this.glow, 0.25 + Math.random() * 0.25, 0.5 + Math.random() * 0.5, { gravity: 1.2 });
-        }
-        if (info.orb) {
-          this.beam.visible = true;
-          this.beam.position.copy(info.orb);
-          const d = this.tmp.copy(this.tip).sub(info.orb);
-          this.beam.scale.set(1 + Math.sin(t * 40) * 0.4, 1 + Math.sin(t * 40) * 0.4, d.length());
-          this.beam.lookAt(this.tip);
-        }
-      } else this.beam.visible = false;
-      if (holding) this.ambient(4, 0.8);
-    } else if (this.mode === 'flight') {
-      this.beam.visible = false;
-      const p = Math.min(1, info.flight);
-      const eased = 0.25 * p + 0.75 * p * p;           // gathers speed
-      g.z = this.startZ + (this.endZ - this.startZ) * eased;
-      if (info.frozen) {
-        // Held in time: icy shimmer, no trail.
-        this.haloMat.opacity = 0.3;
-        this.coreMat.color.setRGB(0.8, 0.95, 1);
-        for (let i = 0; i < 6; i++) {
-          const s = this.allSamples[(Math.random() * this.allSamples.length) | 0];
-          P.emit(s[0] + rnd(0.3), s[1] + g.y + rnd(0.3), g.z + rnd(0.3), rnd(0.2), rnd(0.2), rnd(0.2), ICE, 0.2, 0.8, { drag: 3 });
-        }
-        return;
-      }
-      this.coreMat.color.copy(this.glow).lerp(WHITE, 0.7);
-      g.y = Math.sin(t * 7) * 0.04 * (1 - p);
-      this.haloMat.opacity = 0.6 + 0.2 * Math.sin(t * 20);
-      // trail
-      const n = Math.min(80, Math.ceil(this.allSamples.length * 0.25));
-      for (let i = 0; i < n; i++) {
-        const s = this.allSamples[(Math.random() * this.allSamples.length) | 0];
-        P.emit(s[0] + (Math.random() - 0.5) * 0.1, s[1] + g.y + (Math.random() - 0.5) * 0.1, g.z,
-          (Math.random() - 0.5) * 0.3, (Math.random() - 0.5) * 0.3, -this.dir * 0.8,
-          Math.random() < 0.3 ? WHITE : this.color, 0.22, 0.35 + Math.random() * 0.25, { drag: 2 });
+        P.emit(p.x, p.y, p.z, (Math.random() - 0.5) * 0.8, 0.3 + Math.random() * 0.6, (Math.random() - 0.5) * 0.8,
+          k ? MIST : this.glow, 0.35 + Math.random() * 0.25, 0.9 + Math.random() * 0.8, { gravity: -0.4, drag: 2, alpha: 0.7 });
       }
     }
   }
 
-  ambient(n, speed) {
+  // Returns false once every piece is gone.
+  update(now, dt) {
+    const sp = this.spell, n = sp.pieces.length;
+    const age = now - sp.castAt;
+    const appear = Math.min(1, Math.max(0, age / APPEAR_MS));
+    const trail = Math.random() < 0.5;
+    let alive = 0;
     for (let i = 0; i < n; i++) {
-      const s = this.allSamples[(Math.random() * this.allSamples.length) | 0];
-      P_emitSoft(this.particles, s[0], s[1] + this.group.position.y, this.group.position.z, speed, this.glow);
-    }
-  }
-
-  launch() { this.mode = 'flight'; this.setReveal(1); this.beam.visible = false; }
-
-  // status[stroke][sample]: 0 miss, 1 blocked, 2 hit
-  explode(status) {
-    const P = this.particles;
-    const z = this.endZ;
-    this.strokes.forEach((s, si) => {
-      s.samples.forEach(([x, y], i) => {
-        const st = status?.[si]?.[i] ?? 0;
-        if (st === 1) {
-          for (let k = 0; k < 5; k++) P.emit(x, y, z, rnd(2.5), rnd(2.5) + 0.8, -this.dir * (1 + Math.random() * 3),
-            k % 2 ? GOLD : this.glow, 0.3 + Math.random() * 0.3, 0.6 + Math.random() * 0.6, { gravity: 3, drag: 1.2 });
-        } else if (st === 2) {
-          for (let k = 0; k < 7; k++) P.emit(x, y, z + this.dir * 0.75, rnd(4), rnd(4) + 1, rnd(4) + this.dir * 2,
-            k % 3 === 0 ? WHITE : k % 3 === 1 ? RED : this.color, 0.35 + Math.random() * 0.4, 0.7 + Math.random() * 0.7, { gravity: 2.5, drag: 1.5 });
-        } else {
-          for (let k = 0; k < 3; k++) P.emit(x + rnd(0.05), y + rnd(0.05), z, rnd(0.4), rnd(0.4), this.dir * (9 + Math.random() * 3),
-            k ? this.color : WHITE, 0.28, 1.0 + Math.random() * 0.5, { drag: 0.6 });
+      let scale = 0;
+      if (!this.gone[i]) {
+        this.piecePos(i, now, V);
+        scale = R.SPELL_RADIUS * (0.4 + 0.6 * appear);
+        if (sp.fate[i] === PIECE.MISSED) {
+          const left = (this.endZ - V.z) * this.dir;     // distance still to fly
+          if (left <= 0) { this.gone[i] = 1; scale = 0; }
+          else scale *= Math.min(1, left / 3);
         }
-      });
-    });
-    this.dispose();
-  }
-
-  dispose() {
-    if (this.done) return;
-    this.done = true;
-    this.scene.remove(this.group);
-    this.scene.remove(this.beam);
-    for (const s of this.strokes) for (const m of s.meshes) m.geometry.dispose();
-    this.beam.geometry.dispose();
-    for (const m of [this.coreMat, this.haloMat, this.outerMat, this.beam.material]) m.dispose();
-  }
-}
-
-const rnd = (a) => (Math.random() - 0.5) * a;
-function P_emitSoft(P, x, y, z, speed, color) {
-  P.emit(x, y, z, rnd(speed), rnd(speed) + 0.3, rnd(speed), color, 0.2 + Math.random() * 0.2, 0.6 + Math.random() * 0.6, { drag: 1 });
-}
-
-export class ShieldFX {
-  constructor(scene, particles, defenderSlot) {
-    this.scene = scene;
-    this.particles = particles;
-    this.z = shieldZ(defenderSlot);
-    this.group = new THREE.Group();
-    scene.add(this.group);
-    this.coreMat = new THREE.MeshBasicMaterial({ color: 0xfff4c8, transparent: true, opacity: 0.95 });
-    this.haloMat = new THREE.MeshBasicMaterial({ color: 0xffc23d, transparent: true, opacity: 0.35, blending: THREE.AdditiveBlending, depthWrite: false });
-    this.meshes = [];
-    this.lastCount = [];
-    this.fade = 1;
-    this.fading = false;
-  }
-
-  setStrokes(strokes) {
-    for (const m of this.meshes) { this.group.remove(m); m.geometry.dispose(); }
-    this.meshes = [];
-    strokes.forEach((pts, i) => {
-      if (!pts.length) return;
-      const a = tubeFor(pts, R.SHIELD_RADIUS * 0.55, this.z);
-      const b = tubeFor(pts, R.SHIELD_RADIUS * 1.15, this.z);
-      const m1 = new THREE.Mesh(a.geo, this.coreMat), m2 = new THREE.Mesh(b.geo, this.haloMat);
-      this.group.add(m1, m2);
-      this.meshes.push(m1, m2);
-      // sparks where the shield is growing
-      const prev = this.lastCount[i] || 0;
-      for (let k = prev; k < pts.length; k += 2) {
-        const [x, y] = pts[k];
-        for (let j = 0; j < 3; j++) this.particles.emit(x, y, this.z, rnd(2), rnd(2) + 0.5, rnd(2), j ? GOLD : WHITE, 0.3, 0.5 + Math.random() * 0.4, { gravity: 1.5 });
+        if (!this.gone[i]) {
+          alive++;
+          // sparse trail sparks off moving pieces
+          if (trail && (i % 7 === (Math.floor(now / 30) % 7)) && age > 0) {
+            this.particles.emit(V.x, V.y, V.z, (Math.random() - 0.5) * 0.4, (Math.random() - 0.5) * 0.4, -this.dir * 0.5,
+              this.glow, 0.18, 0.35, { drag: 2 });
+          }
+        }
       }
-      this.lastCount[i] = pts.length;
-    });
-  }
-
-  flash() { this.flashT = 1; }
-
-  startFade() { this.fading = true; }
-
-  update(t, dt) {
-    if (this.flashT > 0) this.flashT = Math.max(0, this.flashT - dt * 2);
-    if (this.fading) this.fade = Math.max(0, this.fade - dt * 0.8);
-    const shimmer = 0.85 + 0.15 * Math.sin(t * 14);
-    this.coreMat.opacity = 0.95 * this.fade;
-    this.haloMat.opacity = (0.3 * shimmer + 0.5 * (this.flashT || 0)) * this.fade;
+      SC.setScalar(scale * 0.75);
+      M.compose(V, Q, SC);
+      this.core.setMatrixAt(i, M);
+      SC.setScalar(scale * 2.1);
+      M.compose(V, Q, SC);
+      this.halo.setMatrixAt(i, M);
+    }
+    this.core.instanceMatrix.needsUpdate = this.halo.instanceMatrix.needsUpdate = true;
+    return alive > 0;
   }
 
   dispose() {
-    this.scene.remove(this.group);
-    for (const m of this.meshes) m.geometry.dispose();
+    for (const m of [this.core, this.halo]) { this.scene.remove(m); m.dispose(); }
     this.coreMat.dispose();
     this.haloMat.dispose();
   }
 }
 
-// Ultra Block: a golden rune wall across the whole lane in front of the defender.
-export class UltraWall {
-  constructor(scene, particles, defenderSlot) {
-    this.scene = scene;
+// The round shield each player holds up in front of their wizard.
+export class ShieldDisc {
+  constructor(scene, particles, slot) {
     this.particles = particles;
-    this.z = shieldZ(defenderSlot) + laneDir(defenderSlot) * 0.15;
-    const w = R.PLANE_W + 0.8, h = R.PLANE_H + 0.4;
-    const c = document.createElement('canvas');
-    c.width = 512; c.height = 512;
-    const g = c.getContext('2d');
-    g.strokeStyle = 'rgba(255,220,120,0.9)';
-    g.lineWidth = 3;
-    const r = 28, dx = r * Math.sqrt(3);
-    for (let row = -1; row < 13; row++) {
-      for (let col = -1; col < 12; col++) {
-        const cx = col * dx + (row % 2 ? dx / 2 : 0), cy = row * r * 1.5;
-        g.beginPath();
-        for (let k = 0; k <= 6; k++) { const a = Math.PI / 6 + k * Math.PI / 3; g.lineTo(cx + Math.cos(a) * r, cy + Math.sin(a) * r); }
-        g.stroke();
-      }
-    }
-    const tex = new THREE.CanvasTexture(c);
-    tex.colorSpace = THREE.SRGBColorSpace;
-    this.mat = new THREE.MeshBasicMaterial({ map: tex, color: 0xffc94a, transparent: true, opacity: 0, side: THREE.DoubleSide, blending: THREE.AdditiveBlending, depthWrite: false });
-    this.fillMat = new THREE.MeshBasicMaterial({ color: 0xffb020, transparent: true, opacity: 0, side: THREE.DoubleSide, blending: THREE.AdditiveBlending, depthWrite: false });
+    this.slot = slot;
     this.group = new THREE.Group();
-    const plane = new THREE.PlaneGeometry(w, h);
-    this.group.add(new THREE.Mesh(plane, this.fillMat), new THREE.Mesh(plane, this.mat));
-    const edge = new THREE.Mesh(new THREE.TorusGeometry(1, 0.03, 4, 4), new THREE.MeshBasicMaterial({ color: 0xfff0b0, transparent: true, opacity: 0.9 }));
-    edge.rotation.z = Math.PI / 4;
-    edge.scale.set(w / Math.SQRT2, h / Math.SQRT2, 1);
-    this.edge = edge;
-    this.group.add(edge);
-    this.group.position.set(0, R.PLANE_Y0 + h / 2 - 0.2, this.z);
-    this.group.scale.set(1, 0.01, 1);
+    this.group.position.z = shieldZ(slot);
+    this.fillMat = new THREE.MeshBasicMaterial({ color: GOLD, transparent: true, opacity: 0, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide });
+    this.ringMat = new THREE.MeshBasicMaterial({ color: new THREE.Color(1, 0.92, 0.6), transparent: true, opacity: 0, blending: THREE.AdditiveBlending, depthWrite: false });
+    this.group.add(new THREE.Mesh(new THREE.CircleGeometry(R.SHIELD_RADIUS, 40), this.fillMat));
+    this.ring = new THREE.Mesh(new THREE.TorusGeometry(R.SHIELD_RADIUS, 0.03, 6, 48), this.ringMat);
+    this.group.add(this.ring);
+    this.runes = new THREE.Mesh(new THREE.RingGeometry(R.SHIELD_RADIUS * 0.55, R.SHIELD_RADIUS * 0.6, 6), this.ringMat);
+    this.group.add(this.runes);
+    this.light = new THREE.PointLight(0xffc040, 0, 3, 1.5);
+    this.group.add(this.light);
     scene.add(this.group);
-    this.t = 0;
-    this.fading = false;
-    this.fade = 1;
-    for (let i = 0; i < 260; i++) {
-      particles.emit(rnd(w), R.PLANE_Y0 + Math.random() * h, this.z, rnd(2), rnd(2), rnd(2), i % 2 ? GOLD : WHITE, 0.35, 0.8 + Math.random() * 0.6, { drag: 1.5 });
+    this.on = 0;
+    this.want = false;
+    this.flashT = 0;
+    this.pos = new THREE.Vector2();
+  }
+  set(p) {
+    this.want = !!p;
+    if (p) {
+      if (this.on < 0.05) this.pos.set(p[0], p[1]);
+      this.target = p;
     }
   }
   flash() { this.flashT = 1; }
-  startFade() { this.fading = true; }
   update(t, dt) {
-    this.t += dt;
-    this.group.scale.y = Math.min(1, this.group.scale.y + dt * 5);
-    if (this.flashT > 0) this.flashT = Math.max(0, this.flashT - dt * 1.5);
-    if (this.fading) this.fade = Math.max(0, this.fade - dt * 0.7);
-    const pulse = 0.75 + 0.25 * Math.sin(t * 6);
-    this.mat.opacity = (0.55 * pulse + 0.45 * (this.flashT || 0)) * this.fade;
-    this.fillMat.opacity = (0.08 + 0.25 * (this.flashT || 0)) * this.fade;
-    this.edge.material.opacity = 0.9 * this.fade;
-    this.mat.map.offset.y = (t * 0.05) % 1;
+    this.on += ((this.want ? 1 : 0) - this.on) * Math.min(1, dt * 10);
+    if (this.target) {
+      const k = Math.min(1, dt * 20);
+      this.pos.x += (this.target[0] - this.pos.x) * k;
+      this.pos.y += (this.target[1] - this.pos.y) * k;
+    }
+    this.flashT = Math.max(0, this.flashT - dt * 4);
+    this.group.position.x = this.pos.x;
+    this.group.position.y = this.pos.y;
+    this.group.visible = this.on > 0.01;
+    this.fillMat.opacity = this.on * (0.22 + 0.5 * this.flashT);
+    this.ringMat.opacity = this.on * (0.75 + 0.25 * Math.sin(t * 5));
+    this.runes.rotation.z = t * 0.8;
+    this.light.intensity = this.on * (1.5 + 6 * this.flashT);
   }
-  dispose() {
-    this.scene.remove(this.group);
-    this.group.traverse((o) => { o.geometry?.dispose(); o.material?.dispose(); });
-    this.mat.map.dispose();
-  }
+}
+
+// Faint outline of each player's hitbox, so players learn what they must protect.
+export function hitboxFrame(slot) {
+  const H = R.HITBOX;
+  const geo = new THREE.EdgesGeometry(new THREE.BoxGeometry(H.halfW * 2, H.top - H.bottom, 0.5));
+  const mat = new THREE.LineBasicMaterial({ color: PLAYER_COLORS[slot].hex, transparent: true, opacity: 0.28, depthWrite: false });
+  const box = new THREE.LineSegments(geo, mat);
+  box.position.set(0, (H.top + H.bottom) / 2, playerZ(slot));
+  return box;
 }

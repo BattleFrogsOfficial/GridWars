@@ -12,14 +12,14 @@
   <header id="top">
     <div class="who"><span id="myDot" class="dot"></span><span id="myName">…</span></div>
     <div class="bars">
-      <div class="bar hp" title="Health"><i id="hpFill"></i><b id="hpText">100</b></div>
+      <div class="bar hp" title="Health"><i id="hpFill"></i><b id="hpText">60</b></div>
     </div>
     <div id="conn" class="conn off" title="Connection"></div>
   </header>
 
   <section id="lobby" class="panel">
     <h1>Inkcast</h1>
-    <p class="sub">Draw your spells. Shield with ink. Outlast your rival.</p>
+    <p class="sub">Draw spells in the air. Hold up your shield hand. Outlast your rival.</p>
     <label for="nameInput">Your sorcerer name</label>
     <input id="nameInput" maxlength="16" autocomplete="off" spellcheck="false" placeholder="Sorcerer">
     <button id="readyBtn" class="big">I'm ready</button>
@@ -27,10 +27,10 @@
   </section>
 
   <section id="play" class="hidden">
-    <div id="phaseLine"><span id="phaseText"></span><span id="timerText"></span></div>
-    <div id="timerBar"><i id="timerFill"></i></div>
+    <div id="phaseLine"><span id="phaseText"></span><span id="phaseSub"></span></div>
     <div id="stage">
       <div id="canvasWrap">
+        <video id="cam" playsinline muted class="hidden"></video>
         <canvas id="pad"></canvas>
         <div id="overlay" class="hidden"><div id="overlayText"></div></div>
       </div>
@@ -40,28 +40,17 @@
         <small>INK</small>
       </div>
     </div>
+    <div id="hands" class="hidden">
+      <span id="handR" class="chip lost">Right hand: not seen</span>
+      <span id="handL" class="chip lost">Left hand: not seen</span>
+      <span id="camInfo" class="caminfo"></span>
+    </div>
+    <p id="hint" class="hint"></p>
     <div id="controls">
-      <div id="attackCtl" class="ctlcol hidden">
-        <div class="ctl powers">
-          <button id="pw-instant" class="power" data-kind="instant" aria-pressed="false"><b>Instant</b><small></small></button>
-          <button id="pw-mirror" class="power" data-kind="mirror" aria-pressed="false"><b>Mirror</b><small></small></button>
-        </div>
-        <div class="ctl">
-          <button id="undoBtn">Undo</button>
-          <button id="clearBtn">Clear</button>
-          <button id="castBtn" class="primary">Cast!</button>
-        </div>
-      </div>
-      <div id="defendCtl" class="ctlcol hidden">
-        <div class="ctl powers">
-          <button id="pw-ultra" class="power" data-kind="ultra"><b>Ultra Block</b><small></small></button>
-          <button id="pw-freeze" class="power" data-kind="freeze"><b>Time Freeze</b><small></small></button>
-        </div>
-        <div class="ctl">
-          <button id="leftBtn" class="move">◀</button>
-          <span class="hint">Draw a shield<br>&amp; dodge!</span>
-          <button id="rightBtn" class="move">▶</button>
-        </div>
+      <div id="duelCtl" class="ctl">
+        <button id="camBtn" class="hidden">Use camera</button>
+        <button id="clearBtn">Clear</button>
+        <button id="castBtn" class="primary">Cast!</button>
       </div>
       <div id="endCtl" class="ctl hidden">
         <button id="rematchBtn" class="primary">Rematch</button>
