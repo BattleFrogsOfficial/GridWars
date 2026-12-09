@@ -68,9 +68,10 @@ export class SpellTrain {
           k ? GOLD : WHITE, 0.25 + Math.random() * 0.2, 0.4 + Math.random() * 0.4, { gravity: 5, drag: 1.5 });
       }
     } else if (fate === PIECE.HIT) {
-      for (let k = 0; k < 5; k++) {
-        P.emit(p.x, p.y, p.z, (Math.random() - 0.5) * 5, Math.random() * 4, (Math.random() - 0.5) * 3,
-          k % 2 ? RED : this.glow, 0.3 + Math.random() * 0.3, 0.5 + Math.random() * 0.5, { gravity: 4, drag: 1.4 });
+      // modest sparks: the defender's own camera is only a few steps behind them
+      for (let k = 0; k < 3; k++) {
+        P.emit(p.x, p.y, p.z, (Math.random() - 0.5) * 4, Math.random() * 3, (Math.random() - 0.5) * 3,
+          k % 2 ? RED : this.glow, 0.16 + Math.random() * 0.14, 0.4 + Math.random() * 0.4, { gravity: 4, drag: 1.4, alpha: 0.8 });
       }
     } else if (fate === PIECE.COLLIDED) {
       // Dissipate: a soft, slow puff that drifts upward and fades.
@@ -139,8 +140,6 @@ export class ShieldDisc {
     this.group.add(this.ring);
     this.runes = new THREE.Mesh(new THREE.RingGeometry(R.SHIELD_RADIUS * 0.55, R.SHIELD_RADIUS * 0.6, 6), this.ringMat);
     this.group.add(this.runes);
-    this.light = new THREE.PointLight(0xffc040, 0, 3, 1.5);
-    this.group.add(this.light);
     scene.add(this.group);
     this.on = 0;
     this.want = false;
@@ -169,7 +168,6 @@ export class ShieldDisc {
     this.fillMat.opacity = this.on * (0.22 + 0.5 * this.flashT);
     this.ringMat.opacity = this.on * (0.75 + 0.25 * Math.sin(t * 5));
     this.runes.rotation.z = t * 0.8;
-    this.light.intensity = this.on * (1.5 + 6 * this.flashT);
   }
 }
 

@@ -23,7 +23,7 @@ function must(text, from, to) {
 }
 const relImports = (t) => t.replaceAll("from '/shared/", "from '../shared/");
 
-for (const f of ['scene.js', 'wizard.js', 'spell.js']) write(`tv/${f}`, relImports(read(`public/tv/${f}`)));
+for (const f of ['scene.js', 'wizard.js', 'spell.js', 'textures.js']) write(`tv/${f}`, relImports(read(`public/tv/${f}`)));
 write('tv/tv.js', must(relImports(read('public/tv/tv.js')), "fetch('/api/join')", "fetch('join.json')"));
 write('tv/tv.css', must(read('public/tv/tv.css'), ' cursor: none;', ''));
 write('phone/phone.js', relImports(read('public/phone/phone.js')));

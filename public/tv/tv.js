@@ -17,11 +17,10 @@ const LOW = params.get('q') === 'low';
 const canvas = $('view');
 const renderer = new THREE.WebGLRenderer({ canvas, antialias: !LOW, powerPreference: 'high-performance' });
 renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, LOW ? 0.75 : 1.5));
-renderer.toneMapping = THREE.ACESFilmicToneMapping;
-renderer.toneMappingExposure = 1.15;
+renderer.toneMapping = THREE.NoToneMapping;     // keep the saturated, painted colours
 const scene = new THREE.Scene();
 
-const arena = buildArena(scene);
+const arena = buildArena(scene, renderer, { low: LOW });
 const particles = new Particles(scene, LOW ? 4000 : 9000);
 const wizards = [new Wizard(0), new Wizard(1)];
 for (const w of wizards) { scene.add(w.root); w.setGhost(false); }
@@ -266,8 +265,8 @@ function directFull(c, t) {
     return 1.6;
   }
   const a = t * 0.08;
-  c.wantPos.set(Math.cos(a) * 22, 8 + Math.sin(t * 0.2), Math.sin(a) * 22);
-  c.wantLook.set(0, 0.5, 0);
+  c.wantPos.set(Math.cos(a) * 15, 9 + Math.sin(t * 0.2), Math.sin(a) * 15);
+  c.wantLook.set(0, -0.5, 0);
   return 1;
 }
 

@@ -2,8 +2,11 @@
 
 import * as THREE from 'three';
 import { BODY, PLAYER_COLORS, RULES as R } from '/shared/rules.js';
+import { fabric, beard as beardTex, bark } from './textures.js';
+import { glowTexture } from './scene.js';
 
 const HIT_RED = new THREE.Color(1, 0.15, 0.1);
+const ORB_GLOW = glowTexture(64);
 
 export class Wizard {
   constructor(slot) {
@@ -20,12 +23,13 @@ export class Wizard {
     this.root.rotation.y = slot === 0 ? Math.PI : 0;   // model faces +Z by default
 
     this.mats = [];
-    const mat = (opts) => { const m = new THREE.MeshStandardMaterial({ roughness: 0.75, flatShading: true, ...opts }); this.mats.push(m); return m; };
-    const robeMat = mat({ color: dark });
-    const trimMat = mat({ color, emissive: color, emissiveIntensity: 0.35 });
-    const skinMat = mat({ color: 0xe8c4a0 });
-    const beardMat = mat({ color: 0xe9e6f2 });
-    const hatMat = mat({ color: dark.clone().multiplyScalar(0.9) });
+    const mat = (opts) => { const m = new THREE.MeshStandardMaterial({ roughness: 0.8, ...opts }); this.mats.push(m); return m; };
+    // Deep, saturated robes in the player's colour with golden stars; gold trim.
+    const robeMat = mat({ ...fabric(c.css, 3, 2) });
+    const trimMat = mat({ color: 0xffc95a, emissive: 0x6a3a00, emissiveIntensity: 0.6, metalness: 0.5, roughness: 0.4 });
+    const skinMat = mat({ color: 0xe8b896, roughness: 0.6 });
+    const beardMat = mat({ ...beardTex() });
+    const hatMat = mat({ ...fabric(c.css, 2, 2), color: 0xb0b0c0 });
 
     const B = BODY;
     // Robe (lathe of the hitbox trapezoid, slightly flared hem)
@@ -33,20 +37,20 @@ export class Wizard {
       new THREE.Vector2(0, 0), new THREE.Vector2(B.robeHalfBottom, 0), new THREE.Vector2(B.robeHalfBottom * 0.92, 0.25),
       new THREE.Vector2(B.robeHalfTop * 1.05, B.robeTop - 0.1), new THREE.Vector2(B.robeHalfTop * 0.6, B.robeTop + 0.05), new THREE.Vector2(0, B.robeTop + 0.05),
     ];
-    const robe = new THREE.Mesh(new THREE.LatheGeometry(prof, 14), robeMat);
+    const robe = new THREE.Mesh(new THREE.LatheGeometry(prof, 32), robeMat);
     this.body.add(robe);
-    const hem = new THREE.Mesh(new THREE.TorusGeometry(B.robeHalfBottom * 0.97, 0.03, 5, 24), trimMat);
+    const hem = new THREE.Mesh(new THREE.TorusGeometry(B.robeHalfBottom * 0.97, 0.035, 8, 40), trimMat);
     hem.rotation.x = Math.PI / 2; hem.position.y = 0.04;
     this.body.add(hem);
-    const belt = new THREE.Mesh(new THREE.TorusGeometry(0.31, 0.035, 5, 20), trimMat);
+    const belt = new THREE.Mesh(new THREE.TorusGeometry(0.31, 0.04, 8, 32), trimMat);
     belt.rotation.x = Math.PI / 2; belt.position.y = 0.85;
     this.body.add(belt);
 
     // Head
-    const head = new THREE.Mesh(new THREE.IcosahedronGeometry(B.headR, 1), skinMat);
+    const head = new THREE.Mesh(new THREE.SphereGeometry(B.headR, 20, 16), skinMat);
     head.position.y = B.headY;
     this.body.add(head);
-    const beard = new THREE.Mesh(new THREE.ConeGeometry(0.2, 0.55, 7), beardMat);
+    const beard = new THREE.Mesh(new THREE.ConeGeometry(0.21, 0.62, 16), beardMat);
     beard.rotation.x = Math.PI;
     beard.position.set(0, B.headY - 0.32, 0.15);
     this.body.add(beard);
@@ -60,24 +64,24 @@ export class Wizard {
     // Hat with a bent tip
     this.hat = new THREE.Group();
     this.hat.position.y = B.hatBase;
-    const brim = new THREE.Mesh(new THREE.CylinderGeometry(0.52, 0.52, 0.04, 20), hatMat);
+    const brim = new THREE.Mesh(new THREE.CylinderGeometry(0.56, 0.56, 0.04, 32), hatMat);
     this.hat.add(brim);
-    const cone1 = new THREE.Mesh(new THREE.CylinderGeometry(0.17, B.hatHalf, 0.42, 12), hatMat);
+    const cone1 = new THREE.Mesh(new THREE.CylinderGeometry(0.17, B.hatHalf, 0.42, 24), hatMat);
     cone1.position.y = 0.21;
     this.hat.add(cone1);
-    const tip = new THREE.Mesh(new THREE.ConeGeometry(0.17, 0.36, 12), hatMat);
+    const tip = new THREE.Mesh(new THREE.ConeGeometry(0.17, 0.42, 24), hatMat);
     tip.position.set(0, 0.55, -0.06);
     tip.rotation.x = -0.45;
     this.hat.add(tip);
-    const band = new THREE.Mesh(new THREE.CylinderGeometry(B.hatHalf * 0.93, B.hatHalf * 0.97, 0.07, 12), trimMat);
+    const band = new THREE.Mesh(new THREE.CylinderGeometry(B.hatHalf * 0.93, B.hatHalf * 0.97, 0.07, 24), trimMat);
     band.position.y = 0.06;
     this.hat.add(band);
     this.body.add(this.hat);
 
     // Arms: shoulder pivots so we can pose them
-    const sleeveGeo = new THREE.CylinderGeometry(0.07, 0.13, 0.62, 7);
+    const sleeveGeo = new THREE.CylinderGeometry(0.07, 0.14, 0.62, 14);
     sleeveGeo.translate(0, -0.31, 0);
-    const handGeo = new THREE.SphereGeometry(0.07, 6, 6);
+    const handGeo = new THREE.SphereGeometry(0.07, 12, 10);
     const makeArm = (side) => {
       const pivot = new THREE.Group();
       pivot.position.set(side * 0.26, 1.33, 0);
@@ -96,7 +100,7 @@ export class Wizard {
     // Staff in the right hand
     this.staff = new THREE.Group();
     this.staff.position.y = -0.66;
-    const shaft = new THREE.Mesh(new THREE.CylinderGeometry(0.03, 0.04, 2.0, 6), mat({ color: 0x5a3a22 }));
+    const shaft = new THREE.Mesh(new THREE.CylinderGeometry(0.03, 0.045, 2.0, 10), mat({ ...bark(1, 3) }));
     shaft.position.y = 0.25;
     this.staff.add(shaft);
     const claw = new THREE.Mesh(new THREE.TorusGeometry(0.11, 0.025, 5, 10, Math.PI * 1.5), mat({ color: 0x8a6a3a, metalness: 0.4 }));
@@ -107,9 +111,11 @@ export class Wizard {
     this.orb = new THREE.Mesh(new THREE.SphereGeometry(0.1, 12, 10), this.orbMat);
     this.orb.position.y = 1.3;
     this.staff.add(this.orb);
-    this.orbLight = new THREE.PointLight(color, 3, 6, 1.5);
-    this.orbLight.position.y = 1.3;
-    this.staff.add(this.orbLight);
+    // glow sprite rather than a point light (cheaper on the Pi)
+    this.orbGlow = new THREE.Sprite(new THREE.SpriteMaterial({ map: ORB_GLOW, color: c.hex, transparent: true, opacity: 0.6, depthWrite: false, blending: THREE.AdditiveBlending }));
+    this.orbGlow.position.y = 1.3;
+    this.orbGlow.scale.setScalar(0.7);
+    this.staff.add(this.orbGlow);
     this.armR.pivot.add(this.staff);
 
     this.state = 'idle';
@@ -172,7 +178,8 @@ export class Wizard {
     this.focus += ((casting || st === 'launch' ? 1 : 0) - this.focus) * Math.min(1, dt * 4);
     const pulse = 1 + this.focus * (0.6 + 0.4 * Math.sin(t * 12));
     this.orb.scale.setScalar(pulse);
-    this.orbLight.intensity = 2 + this.focus * 10;
+    this.orbGlow.scale.setScalar(0.7 + this.focus * 1.1);
+    this.orbGlow.material.opacity = (0.55 + this.focus * 0.4) * (this.ghost ? 0.4 : 1);
 
     // reactions
     this.flash = Math.max(0, this.flash - dt * 2.2);

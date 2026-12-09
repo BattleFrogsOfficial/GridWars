@@ -1,0 +1,255 @@
+// Procedural textures for the arena's painted, late-90s fantasy-CGI look: cobblestone, mossy
+// stone brick, saturated grass, robe fabric, bark, the moon, a spiral galaxy, and a swirling
+// cobalt-and-violet sky. Everything is generated at load, so the game needs no image files.
+
+import * as THREE from 'three';
+
+// ---------- noise ----------
+export function hash(i, j, k = 0) {
+  let h = Math.imul(i | 0, 374761393) ^ Math.imul(j | 0, 668265263) ^ Math.imul(k | 0, 1440662683);
+  h = Math.imul(h ^ (h >>> 13), 1274126177);
+  return ((h ^ (h >>> 16)) >>> 0) / 4294967296;
+}
+const fade = (t) => t * t * (3 - 2 * t);
+const wrap = (a, P) => ((a % P) + P) % P;
+// 2D value noise, tileable with integer period P.
+export function vnoise(x, y, P = 1 << 20) {
+  const xi = Math.floor(x), yi = Math.floor(y), xf = fade(x - xi), yf = fade(y - yi);
+  const x0 = wrap(xi, P), x1 = wrap(xi + 1, P), y0 = wrap(yi, P), y1 = wrap(yi + 1, P);
+  const a = hash(x0, y0), b = hash(x1, y0), c = hash(x0, y1), d = hash(x1, y1);
+  return a + (b - a) * xf + (c - a) * yf + (a - b - c + d) * xf * yf;
+}
+export function fbm(x, y, P = 1 << 20, oct = 4) {
+  let v = 0, amp = 0.5, f = 1, norm = 0;
+  for (let i = 0; i < oct; i++) { v += amp * vnoise(x * f, y * f, P * f); norm += amp; amp *= 0.5; f *= 2; }
+  return v / norm;
+}
+const smooth = (a, b, x) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
+const mix = (a, b, t) => a + (b - a) * t;
+const mix3 = (a, b, t) => [mix(a[0], b[0], t), mix(a[1], b[1], t), mix(a[2], b[2], t)];
+
+// fn(u, v) → [r, g, b] (0–255) or [r, g, b, a]
+function paint(size, fn, h = size) {
+  const c = document.createElement('canvas');
+  c.width = size; c.height = h;
+  const g = c.getContext('2d');
+  const img = g.createImageData(size, h);
+  const d = img.data;
+  for (let y = 0; y < h; y++) {
+    for (let x = 0; x < size; x++) {
+      const p = fn(x / size, y / h);
+      const i = (y * size + x) * 4;
+      d[i] = p[0]; d[i + 1] = p[1]; d[i + 2] = p[2]; d[i + 3] = p.length > 3 ? p[3] : 255;
+    }
+  }
+  g.putImageData(img, 0, 0);
+  return c;
+}
+function tex(canvas, color = true, rx = 1, ry = 1) {
+  const t = new THREE.CanvasTexture(canvas);
+  if (color) t.colorSpace = THREE.SRGBColorSpace;
+  t.wrapS = t.wrapT = THREE.RepeatWrapping;
+  t.repeat.set(rx, ry);
+  t.anisotropy = 4;
+  return t;
+}
+const cache = new Map();
+const memo = (key, make) => { if (!cache.has(key)) cache.set(key, make()); return cache.get(key); };
+// A fresh texture object sharing the cached image, so each use can set its own repeat.
+function clone(t, rx, ry) { const c = t.clone(); c.repeat.set(rx, ry); c.needsUpdate = true; return c; }
+
+// ---------- cobblestone ----------
+function cobbleCanvases(size = 512, n = 6) {
+  const height = new Float32Array(size * size);
+  const map = paint(size, (u, v) => {
+    const x = u * n, y = v * n, ci = Math.floor(x), cj = Math.floor(y);
+    let d1 = 9, d2 = 9, id = 0;
+    for (let j = -1; j <= 1; j++) for (let i = -1; i <= 1; i++) {
+      const gi = ci + i, gj = cj + j, wi = wrap(gi, n), wj = wrap(gj, n);
+      const px = gi + 0.15 + 0.7 * hash(wi, wj, 1), py = gj + 0.15 + 0.7 * hash(wi, wj, 2);
+      const dd = Math.hypot(x - px, (y - py) * 1.15);
+      if (dd < d1) { d2 = d1; d1 = dd; id = wi * 31 + wj; } else if (dd < d2) d2 = dd;
+    }
+    const edge = d2 - d1;
+    const stone = smooth(0.03, 0.2, edge);
+    const grain = fbm(u * 24, v * 24, 24, 3);
+    const t = hash(id, 7);
+    let c = mix3([92, 98, 122], [132, 122, 104], t);
+    c = c.map((k) => k * (0.7 + 0.55 * grain) * (0.55 + 0.45 * stone) * (0.85 + 0.3 * hash(id, 9)));
+    const moss = smooth(0.55, 0.75, fbm(u * 5, v * 5, 5, 3));
+    const mortar = mix3([34, 40, 44], [38, 74, 34], moss);
+    c = mix3(mortar, c, smooth(0.0, 0.06, edge));
+    height[Math.round(v * size) * size + Math.round(u * size)] = stone * (0.75 + 0.25 * grain);
+    return c;
+  });
+  const bump = paint(size, (u, v) => { const h = height[Math.round(v * size) * size + Math.round(u * size)] * 255; return [h, h, h]; });
+  return { map, bump };
+}
+export function cobble(rx = 1, ry = 1) {
+  const base = memo('cobble', () => { const c = cobbleCanvases(); return { map: tex(c.map), bump: tex(c.bump, false) }; });
+  return { map: clone(base.map, rx, ry), bumpMap: clone(base.bump, rx, ry), bumpScale: 3 };
+}
+
+// ---------- mossy stone brick ----------
+function brickCanvases(size = 512, rows = 8, cols = 4) {
+  const height = new Float32Array(size * size);
+  const map = paint(size, (u, v) => {
+    const row = Math.floor(v * rows), off = row % 2 ? 0.5 : 0;
+    const cu = u * cols + off, col = Math.floor(cu);
+    const fu = cu - col, fv = v * rows - row;
+    const e = Math.min(Math.min(fu, 1 - fu) * (size / cols), Math.min(fv, 1 - fv) * (size / rows));
+    const brick = smooth(1.5, 5, e);
+    const id = hash(wrap(col, cols), row, 3);
+    const grain = fbm(u * 32, v * 32, 32, 3);
+    let c = mix3([88, 96, 96], [126, 116, 100], id).map((k) => k * (0.7 + 0.55 * grain) * (0.6 + 0.4 * brick));
+    // moss creeping down from the top of each brick and in patches
+    const moss = smooth(0.5, 0.72, fbm(u * 4, v * 4, 4, 4)) * (0.6 + 0.4 * (1 - fv));
+    c = mix3(c, [56, 104, 38].map((k) => k * (0.7 + 0.6 * grain)), moss * 0.85);
+    c = mix3([30, 34, 32], c, brick);
+    height[Math.round(v * size) * size + Math.round(u * size)] = brick * (0.8 + 0.2 * grain);
+    return c;
+  });
+  const bump = paint(size, (u, v) => { const h = height[Math.round(v * size) * size + Math.round(u * size)] * 255; return [h, h, h]; });
+  return { map, bump };
+}
+// Bump relief is optional: it costs on every pixel, so it's kept for close-up surfaces only.
+export function bricks(rx = 1, ry = 1, bump = false) {
+  const base = memo('brick', () => { const c = brickCanvases(); return { map: tex(c.map), bump: tex(c.bump, false) }; });
+  return bump ? { map: clone(base.map, rx, ry), bumpMap: clone(base.bump, rx, ry), bumpScale: 3 } : { map: clone(base.map, rx, ry) };
+}
+
+// ---------- grass ----------
+export function grass(rx = 1, ry = 1) {
+  const base = memo('grass', () => tex(paint(256, (u, v) => {
+    const n = fbm(u * 8, v * 8, 8, 4), blade = hash(Math.floor(u * 256), Math.floor(v * 256), 5);
+    let c = mix3([22, 92, 22], [92, 176, 34], n);
+    if (blade > 0.93) c = c.map((k) => k * 1.35);
+    else if (blade < 0.08) c = c.map((k) => k * 0.55);
+    return c;
+  })));
+  return { map: clone(base, rx, ry) };
+}
+
+// ---------- rock (crags, cliffs) ----------
+export function rock(rx = 1, ry = 1) {
+  const base = memo('rock', () => tex(paint(256, (u, v) => {
+    const n = fbm(u * 6, v * 6, 6, 5), s = fbm(u * 2, v * 14, 2, 3);
+    return mix3([28, 40, 58], [86, 104, 112], n * 0.7 + s * 0.4).map((k, i) => (i === 1 ? k * (1 + 0.2 * smooth(0.6, 0.8, n)) : k));
+  })));
+  return { map: clone(base, rx, ry) };
+}
+
+// ---------- bark / wood ----------
+export function bark(rx = 1, ry = 1) {
+  const base = memo('bark', () => tex(paint(128, (u, v) => {
+    const s = fbm(u * 16, v * 2, 16, 4);
+    return mix3([38, 26, 20], [104, 76, 52], s * s * 1.4);
+  })));
+  return { map: clone(base, rx, ry) };
+}
+
+// ---------- robe fabric (player colour, folds, a sprinkle of golden stars) ----------
+export function fabric(css, rx = 1, ry = 1) {
+  const base = memo('fabric' + css, () => {
+    const col = new THREE.Color(css);
+    const rgb = [col.r, col.g, col.b].map((k) => Math.pow(k, 1 / 2.2) * 255);   // back to display values
+    return tex(paint(256, (u, v) => {
+      const fold = fbm(u * 10, v * 1.5, 10, 4), weave = fbm(u * 64, v * 64, 64, 2);
+      const k = 0.28 + 0.55 * fold + 0.1 * weave;
+      let c = rgb.map((x) => x * k);
+      const sx = Math.floor(u * 48), sy = Math.floor(v * 48);
+      if (hash(sx, sy, 11) > 0.965) {
+        const cx = (sx + 0.5) / 48 - u, cy = (sy + 0.5) / 48 - v;
+        const r = Math.hypot(cx, cy) * 48;
+        const star = Math.max(0, 1 - r * 2.2) + Math.max(0, 1 - Math.abs(cx * 48) * 8) * Math.max(0, 1 - Math.abs(cy * 48) * 2.2) * 0.6
+          + Math.max(0, 1 - Math.abs(cy * 48) * 8) * Math.max(0, 1 - Math.abs(cx * 48) * 2.2) * 0.6;
+        c = mix3(c, [255, 214, 110], Math.min(1, star));
+      }
+      return c;
+    }));
+  });
+  return { map: clone(base, rx, ry) };
+}
+
+export function beard() {
+  return { map: memo('beard', () => tex(paint(128, (u, v) => {
+    const s = fbm(u * 24, v * 2, 24, 3);
+    const k = 170 + 85 * s;
+    return [k, k, k * 1.04];
+  }))) };
+}
+
+// ---------- moon and galaxy (sprites) ----------
+export function moonTexture() {
+  return memo('moon', () => tex(paint(256, (u, v) => {
+    const x = u * 2 - 1, y = v * 2 - 1, r = Math.hypot(x, y);
+    const a = 1 - smooth(0.94, 1.0, r);
+    const n = fbm(u * 5, v * 5, 5, 5), craters = smooth(0.55, 0.7, fbm(u * 9 + 3, v * 9, 9, 3));
+    const limb = 0.75 + 0.25 * Math.sqrt(Math.max(0, 1 - r * r));
+    const k = (0.78 + 0.22 * n - 0.22 * craters) * limb;
+    return [228 * k, 236 * k, 255 * k, 255 * a];
+  })));
+}
+
+export function galaxyTexture() {
+  return memo('galaxy', () => tex(paint(256, (u, v) => {
+    const x = u * 2 - 1, y = (v * 2 - 1) * 1.6, r = Math.hypot(x, y), ang = Math.atan2(y, x);
+    const arms = Math.pow(0.5 + 0.5 * Math.cos(2 * (ang - Math.log(r + 0.02) * 2.4)), 3);
+    const dust = fbm(u * 12, v * 12, 12, 4);
+    const b = Math.min(1, arms * Math.exp(-r * 2.6) * (0.6 + 0.8 * dust) * 1.6 + Math.exp(-r * 14) * 1.2);
+    const c = mix3([110, 60, 230], [255, 150, 230], Math.exp(-r * 4));
+    return [c[0], c[1], c[2], 255 * Math.min(1, b * 1.5) * (1 - smooth(0.85, 1, r))];
+  })));
+}
+
+// ---------- the sky: swirling painted clouds and stars, baked once on the GPU ----------
+const SKY_FRAG = `
+varying vec2 vUv;
+uniform float seed;
+float h31(vec3 p) { p = fract(p * vec3(0.1031, 0.1137, 0.1311) + seed); p += dot(p, p.yzx + 19.19); return fract((p.x + p.y) * p.z); }
+float n3(vec3 x) {
+  vec3 i = floor(x), f = fract(x); f = f * f * (3.0 - 2.0 * f);
+  return mix(mix(mix(h31(i), h31(i + vec3(1, 0, 0)), f.x), mix(h31(i + vec3(0, 1, 0)), h31(i + vec3(1, 1, 0)), f.x), f.y),
+             mix(mix(h31(i + vec3(0, 0, 1)), h31(i + vec3(1, 0, 1)), f.x), mix(h31(i + vec3(0, 1, 1)), h31(i + vec3(1, 1, 1)), f.x), f.y), f.z);
+}
+float fbm(vec3 p) { float v = 0.0, a = 0.5; for (int i = 0; i < 6; i++) { v += a * n3(p); p = p * 2.03 + vec3(1.7, 9.2, 3.1); a *= 0.5; } return v; }
+void main() {
+  float lon = vUv.x * 6.2831853, lat = (vUv.y - 0.5) * 3.14159265;
+  vec3 d = vec3(cos(lat) * cos(lon), sin(lat), cos(lat) * sin(lon));
+  vec3 p = d * 1.8;
+  vec3 q = vec3(fbm(p), fbm(p + vec3(5.2, 1.3, 2.8)), fbm(p + vec3(9.1, 3.7, 6.4)));
+  vec3 r = vec3(fbm(p + q * 2.5 + vec3(1.7, 9.2, 0.3)), fbm(p + q * 2.5 + vec3(8.3, 2.8, 4.1)), 0.0);
+  float v = fbm(p * 1.4 + r * 3.2);
+  float wisp = smoothstep(0.5, 0.8, v);
+  vec3 col = mix(vec3(0.02, 0.02, 0.10), vec3(0.08, 0.16, 0.62), smoothstep(0.28, 0.6, v));
+  col = mix(col, vec3(0.42, 0.56, 1.0), wisp * 0.85);
+  float pur = smoothstep(0.5, 0.75, fbm(p * 0.8 + vec3(3.0, 1.0, 7.0)));
+  col = mix(col, vec3(0.42, 0.14, 0.6), pur * 0.6 * (1.0 - wisp));
+  col *= mix(1.15, 0.5, smoothstep(0.1, 1.3, lat));
+  col = mix(col, vec3(0.03, 0.04, 0.14), smoothstep(0.02, -0.25, lat));
+  vec3 sp = d * 240.0, cell = floor(sp), f = fract(sp) - 0.5;
+  float sr = h31(cell + 7.0);
+  float star = step(0.982, sr) * smoothstep(0.18, 0.0, length(f)) * (1.0 - smoothstep(0.3, 0.6, v)) * smoothstep(-0.05, 0.15, lat);
+  col += vec3(0.85, 0.9, 1.0) * star * (0.6 + 0.8 * h31(cell + 3.0));
+  gl_FragColor = vec4(pow(col, vec3(2.2)), 1.0);   // intended display colours → linear
+}`;
+
+export function skyTexture(renderer, low = false) {
+  const [w, h] = low ? [1024, 512] : [2048, 1024];
+  const rt = new THREE.WebGLRenderTarget(w, h, { generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter });
+  const quad = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), new THREE.ShaderMaterial({
+    uniforms: { seed: { value: 0.37 } },
+    vertexShader: 'varying vec2 vUv; void main(){ vUv = uv; gl_Position = vec4(position.xy, 0.0, 1.0); }',
+    fragmentShader: SKY_FRAG,
+    depthTest: false, depthWrite: false,
+  }));
+  const scene = new THREE.Scene();
+  scene.add(quad);
+  const cam = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1);
+  const prev = renderer.getRenderTarget();
+  renderer.setRenderTarget(rt);
+  renderer.render(scene, cam);
+  renderer.setRenderTarget(prev);
+  quad.geometry.dispose(); quad.material.dispose();
+  return rt.texture;
+}

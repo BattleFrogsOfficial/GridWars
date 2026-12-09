@@ -109,7 +109,7 @@ mkdir -p ~/.config/labwc && echo "/home/pi/inkcast/pi/kiosk.sh &" >> ~/.config/l
 | `server/server.js` | HTTP + HTTPS static server, WebSockets, QR code, setup page and certificate download |
 | `public/phone/` | Wand: `phone.js` canvas, ink meter, touch/keyboard input; `hands.js` camera mode; `handpose.js` pose rules, smoothing, mapping |
 | `public/setup/` | First-time phone setup page (certificate install) |
-| `public/tv/` | 3D arena (three.js): `scene.js` world and particles, `wizard.js` sorcerers, `spell.js` spell trains, shields, hitboxes, `tv.js` split-screen cameras, HUD and flow |
+| `public/tv/` | 3D arena (three.js): `scene.js` towers, causeway, water, hills, castles, sky and particles, `textures.js` procedural textures and the baked sky, `wizard.js` sorcerers, `spell.js` spell trains, shields, hitboxes, `tv.js` split-screen cameras, HUD and flow |
 | `models/hand_landmarker.task` | MediaPipe Hand Landmarker model (Apache 2.0), served to phones |
 | `tools/make-certs.sh` | Makes the local certificate authority and the Pi's HTTPS certificate |
 | `tools/test-hands.cjs` | Checks handedness labels and pose rules on still photos in headless Chromium |
