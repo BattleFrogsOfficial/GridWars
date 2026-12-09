@@ -24,7 +24,9 @@ fi
 # Names the server answers to: localhost, this machine's name, every LAN IPv4, plus arguments.
 dns=("localhost" "$(hostname)" "$(hostname).local")
 ips=("127.0.0.1")
-for ip in $(hostname -I 2>/dev/null || true); do
+# (asked of Node, which the game needs anyway: works on Linux, macOS and Windows Git Bash alike)
+lan=$(node -e 'for (const l of Object.values(require("os").networkInterfaces())) for (const a of l) if (a.family === "IPv4" && !a.internal) console.log(a.address)' 2>/dev/null || hostname -I 2>/dev/null || true)
+for ip in $lan; do
   [[ "$ip" == *.*.*.* ]] && ips+=("$ip")
 done
 for extra in "$@"; do
