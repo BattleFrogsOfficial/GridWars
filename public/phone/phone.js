@@ -536,6 +536,8 @@ requestAnimationFrame(frame);
 // Keep the screen awake where supported (needs HTTPS on most browsers; harmless otherwise).
 async function wake() { try { await navigator.wakeLock?.request('screen'); } catch {} }
 document.addEventListener('pointerdown', wake, { once: true });
+// the lock (and, on iOS, the audio) is dropped whenever the tab is hidden: take them back on return
+document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') { wake(); sfx.unlock(); } });
 
 // for the test scripts
 window.__phone = { wand, get strokes() { return myStrokes; }, get state() { return S; }, get camMode() { return camMode; }, get skeleton() { return skeleton; } };
