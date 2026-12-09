@@ -42,7 +42,8 @@ function lanAddress() {
     for (const a of list || []) if (a.family === 'IPv4' && !a.internal) candidates.push({ name, address: a.address });
   }
   // Prefer wifi/ethernet over docker/virtual bridges.
-  candidates.sort((a, b) => /^(wlan|eth|en|wl)/.test(b.name) - /^(wlan|eth|en|wl)/.test(a.name));
+  const real = (n) => /^(wlan|eth|en|wl|wi-?fi|ethernet)/i.test(n) && !/vethernet|virtual|vmware|vbox|docker/i.test(n);
+  candidates.sort((a, b) => real(b.name) - real(a.name));
   return candidates[0]?.address || 'localhost';
 }
 
