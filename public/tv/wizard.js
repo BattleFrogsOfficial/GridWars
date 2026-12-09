@@ -65,6 +65,7 @@ export class Wizard {
     orbAt.add(this.orbGlow);
 
     this.state = 'idle';
+    this.staffTilt = 0.15;
     this.stateT = 0;
     this.flash = 0;          // hit flash 0..1
     this.knock = 0;          // knockback lean
@@ -95,13 +96,13 @@ export class Wizard {
     if (st === 'conjure') {        // scribbling motion
       rX = -1.1 + Math.sin(t * 9) * 0.25; rZ = 0.3 + Math.cos(t * 7) * 0.25;
       lX = -0.5; lZ = -0.4;
-    } else if (st === 'summon') {
-      rX = -1.5 + Math.sin(t * 3) * 0.08; rZ = 0.15;
+    } else if (st === 'summon') {    // the spell hangs in front: wand drawn back high over the shoulder
+      rX = -3.15 + Math.sin(t * 3) * 0.05; rZ = 0.12;
       lX = -1.3; lZ = -0.6 + Math.sin(t * 5) * 0.1;
-    } else if (st === 'launch') {
-      const k = Math.min(1, this.stateT * 4);
-      rX = -1.5 - 0.6 * k; rZ = 0.05;
-      lX = -1.2; lZ = -0.3;
+    } else if (st === 'launch') {    // ...and thrown forward at the rival as the spell sets off
+      const k = 1 - Math.pow(1 - Math.min(1, this.stateT * 6), 3);
+      rX = -3.15 + 1.45 * k; rZ = 0.05;
+      lX = -1.2 + 0.5 * k; lZ = -0.3;
     } else if (st === 'defend') {
       rX = -0.9; rZ = 0.6; lX = -1.2; lZ = -0.7;
     } else if (st === 'victory') {
@@ -112,11 +113,24 @@ export class Wizard {
       const k = Math.min(1, this.stateT * 6);
       rX = -2.9 + 1.4 * k; rZ = 0.05; lX = -2.6 + 1.3 * k; lZ = -0.35;
     }
-    const ease = Math.min(1, dt * 10);
+    // The staff hangs from the hand, so it turns with the arm: raising the arm forward would tip
+    // its top (and the orb) back over the shoulder. Give it its own tilt from upright instead,
+    // + = top toward the rival: forward at the drawing, wound back, then whipped forward.
+    let sW = 0.15;
+    if (st === 'conjure') sW = 0.7 + Math.sin(t * 9 + 1) * 0.15;
+    else if (st === 'summon') sW = -0.8;
+    else if (st === 'launch') sW = -0.8 + 2.1 * (1 - Math.pow(1 - Math.min(1, this.stateT * 6), 3));
+    else if (st === 'finale') sW = 0.25;
+    else if (st === 'unleash') sW = 0.25 + 1.0 * Math.min(1, this.stateT * 6);
+    else if (st === 'victory') sW = 0.1;
+    else if (st === 'defend') sW = 0.35;
+    const ease = Math.min(1, dt * (st === 'launch' ? 22 : 10));
     const ar = this.armR.pivot.rotation, al = this.armL.pivot.rotation;
     // Pose z values: rZ > 0 and lZ < 0 both swing the arm outward from the body.
     ar.x += (rX - ar.x) * ease; ar.z += (-rZ - ar.z) * ease;
     al.x += (lX - al.x) * ease; al.z += (-lZ - al.z) * ease;
+    this.staffTilt += (sW - this.staffTilt) * ease;
+    this.staff.rotation.x = this.staffTilt - ar.x;
 
     this.focus += ((casting || st === 'launch' ? 1 : 0) - this.focus) * Math.min(1, dt * 4);
     const pulse = 1 + this.focus * (0.6 + 0.4 * Math.sin(t * 12));
@@ -146,7 +160,9 @@ export class Wizard {
     this.cheer = st === 'victory' ? Math.abs(Math.sin(t * 6)) * 0.25 : 0;
 
     this.body.position.y = bob + this.cheer - this.dead * 0.2;
-    this.body.rotation.x = -this.knock * 0.35 - this.dead * 1.35;   // lean back (away from facing)
+    // lean back (away from facing) when hit or falling; a short lunge forward with the throw
+    const lunge = st === 'launch' ? Math.sin(Math.PI * Math.min(1, this.stateT / 0.5)) * 0.14 : 0;
+    this.body.rotation.x = -this.knock * 0.35 - this.dead * 1.35 + lunge;
     this.body.rotation.z = Math.sin(t * 1.3 + this.slot) * 0.02;
     this.hat.rotation.z = Math.sin(t * 2.1) * 0.04 + this.knock * 0.3;
   }
