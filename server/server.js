@@ -1,7 +1,13 @@
-// Inkcast server: serves the TV page (/tv) and the phone page (/), and runs the duel over WebSockets.
+// Inkcast server: serves the TV page (/tv) and the phone page, and runs the duel over WebSockets.
 // Run on the Raspberry Pi with `npm start`; open http://localhost:3000/tv on the Pi's browser.
+//
+// Phones only allow the camera on HTTPS. If certs/server.crt exists (make it with
+// tools/make-certs.sh) the game is also served over HTTPS on port 3443, and the plain-HTTP
+// address phones scan becomes a setup page that hands out the certificate authority and then
+// forwards to HTTPS. Without certificates everything runs on HTTP with touch controls only.
 
 import http from 'node:http';
+import https from 'node:https';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -13,11 +19,20 @@ import { Game } from './game.js';
 const ROOT = path.dirname(path.dirname(fileURLToPath(import.meta.url)));
 const PUBLIC = path.join(ROOT, 'public');
 const THREE = path.join(ROOT, 'node_modules', 'three', 'build');
+const MEDIAPIPE = path.join(ROOT, 'node_modules', '@mediapipe', 'tasks-vision');
+const MODELS = path.join(ROOT, 'models');
 const PORT = +process.env.PORT || 3000;
+const HTTPS_PORT = +process.env.HTTPS_PORT || 3443;
+const CERTS = path.join(ROOT, 'certs');
+const TLS = fs.existsSync(path.join(CERTS, 'server.crt')) && fs.existsSync(path.join(CERTS, 'server.key'))
+  ? { cert: fs.readFileSync(path.join(CERTS, 'server.crt')), key: fs.readFileSync(path.join(CERTS, 'server.key')) }
+  : null;
 
 const MIME = {
   '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8',
   '.svg': 'image/svg+xml', '.png': 'image/png', '.json': 'application/json', '.ico': 'image/x-icon',
+  '.mjs': 'text/javascript; charset=utf-8', '.wasm': 'application/wasm', '.task': 'application/octet-stream',
+  '.crt': 'application/x-x509-ca-cert',
 };
 
 function lanAddress() {
@@ -31,20 +46,32 @@ function lanAddress() {
   return candidates[0]?.address || 'localhost';
 }
 
-function serveFile(res, base, rel) {
+// Large vendored files (the hand-tracking engine is ~15 MB) are cached by the phone for a day.
+function serveFile(res, base, rel, cache = 'no-cache') {
   const file = path.normalize(path.join(base, rel));
   if (!file.startsWith(base + path.sep)) { res.writeHead(403).end(); return; }
   fs.readFile(file, (err, data) => {
     if (err) { res.writeHead(404, { 'content-type': 'text/plain' }).end('Not found'); return; }
-    res.writeHead(200, { 'content-type': MIME[path.extname(file)] || 'application/octet-stream', 'cache-control': 'no-cache' });
+    res.writeHead(200, { 'content-type': MIME[path.extname(file)] || 'application/octet-stream', 'cache-control': cache });
     res.end(data);
   });
 }
 
-const server = http.createServer(async (req, res) => {
+async function handleRequest(req, res) {
+  const secure = !!req.socket.encrypted;
   const url = new URL(req.url, 'http://x');
-  const p = decodeURIComponent(url.pathname);
-  if (p === '/' || p === '/index.html') return serveFile(res, PUBLIC, 'phone/index.html');
+  let p;
+  try { p = decodeURIComponent(url.pathname); } catch { res.writeHead(400).end(); return; }
+  if (p === '/' || p === '/index.html') {
+    // Over plain HTTP with certificates available, phones land on the setup page first.
+    return serveFile(res, PUBLIC, TLS && !secure ? 'setup/index.html' : 'phone/index.html');
+  }
+  if (p === '/play') return serveFile(res, PUBLIC, 'phone/index.html');      // touch-only, no camera
+  if (p === '/ca.crt' && TLS) return serveFile(res, CERTS, 'ca.crt');
+  if (p === '/api/info') {
+    res.writeHead(200, { 'content-type': 'application/json', 'cache-control': 'no-cache', 'access-control-allow-origin': '*' });
+    return res.end(JSON.stringify({ https: TLS ? HTTPS_PORT : null }));
+  }
   if (p === '/tv' || p === '/tv/') return serveFile(res, PUBLIC, 'tv/index.html');
   if (p === '/api/join') {
     const joinUrl = `http://${lanAddress()}:${PORT}/`;
@@ -53,11 +80,16 @@ const server = http.createServer(async (req, res) => {
     return res.end(JSON.stringify({ url: joinUrl, svg }));
   }
   if (p.startsWith('/vendor/three/')) return serveFile(res, THREE, p.slice('/vendor/three/'.length));
+  if (p === '/vendor/mediapipe/vision_bundle.mjs') return serveFile(res, MEDIAPIPE, 'vision_bundle.mjs', 'max-age=86400');
+  if (p.startsWith('/vendor/mediapipe/wasm/')) return serveFile(res, MEDIAPIPE, p.slice('/vendor/mediapipe/'.length), 'max-age=86400');
+  if (p === '/models/hand_landmarker.task') return serveFile(res, MODELS, 'hand_landmarker.task', 'max-age=86400');
   return serveFile(res, PUBLIC, p.slice(1));
-});
+}
+
+const server = http.createServer(handleRequest);
+const secureServer = TLS ? https.createServer(TLS, handleRequest) : null;
 
 // ---------- WebSockets ----------
-const wss = new WebSocketServer({ server, path: '/ws', maxPayload: 512 * 1024 });
 const clients = new Set();
 
 function broadcast(msg) {
@@ -67,7 +99,7 @@ function broadcast(msg) {
 
 const game = new Game(broadcast);
 
-wss.on('connection', (ws) => {
+function onConnection(ws) {
   clients.add(ws);
   ws.slot = -1;
   ws.isAlive = true;
@@ -100,7 +132,10 @@ wss.on('connection', (ws) => {
     clients.delete(ws);
     if (ws.slot !== -1) game.leave(ws.slot);
   });
-});
+}
+for (const srv of [server, secureServer]) {
+  if (srv) new WebSocketServer({ server: srv, path: '/ws', maxPayload: 512 * 1024 }).on('connection', onConnection);
+}
 
 // Drop dead connections (phone locked / wifi lost) so their slot shows as disconnected.
 setInterval(() => {
@@ -113,4 +148,8 @@ setInterval(() => {
 
 server.listen(PORT, () => {
   console.log(`Inkcast running.\n  TV:     http://localhost:${PORT}/tv\n  Phones: http://${lanAddress()}:${PORT}/`);
+  if (!TLS) console.log('  No certificates: phones get touch controls only. Run tools/make-certs.sh for camera mode.');
+});
+secureServer?.listen(HTTPS_PORT, () => {
+  console.log(`  HTTPS:  https://${lanAddress()}:${HTTPS_PORT}/  (camera mode; the setup page above forwards here)`);
 });

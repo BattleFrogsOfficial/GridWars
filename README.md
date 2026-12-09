@@ -5,36 +5,50 @@ arena on the TV; each player uses their phone as a wand.
 
 ## How a duel plays
 
-- Two sorcerers stand on floating pedestals and take turns.
-- **Attack:** your phone shows a blank canvas and an ink meter. Draw anything; every stroke spends ink.
-  A faint outline shows where your rival is standing. Tap **Cast!**, or the 30-second timer casts for you.
-- On the TV your drawing is traced to life in light in front of you, then flies at your rival.
-- **Defend:** when a spell flies at you, your phone shows it and you have **2 seconds** to draw a shield
-  (blocks every part of the spell it touches) and hold ◀ ▶ to move on your pedestal. Shields use the same ink.
-- Damage = the spell ink that touches your body. 1 ink = 1 HP. HP is 60, which is 60% of a full ink tank (100).
-- At the start of each of your turns (after your first), your ink grows by 75%, or by at least 20.
-  It never refills past 100.
+Real time, no turns. Both sorcerers stand still on their pedestals and cast whenever they like.
 
-### Power-ups
+- **Ink** refills at a steady rate (`INK_REGEN_PER_SEC`, up to `INK_MAX`). Every stroke you draw spends it.
+- **Cast:** the whole drawing appears in front of you, then leaves like a roller coaster: each piece
+  departs in drawing order and keeps its place in the drawing, so it streams down the lane as a train.
+- Every piece is judged on its own when it reaches your rival: **blocked** by their shield, **hit** if it
+  reaches their body's hitbox (a big box, `HITBOX`), or **missed**. Pieces from the two players that
+  meet in the air **dissipate**. A spell's damage is split evenly across its pieces.
+- **Shield:** a small round shield that costs nothing and is up whenever you hold it there.
+- HP is 60. First to 0 loses (both at once is a draw). Both phones tap **Rematch** to go again.
 
-Cooldowns count turns, where a turn is one spell cast by either player. Every power-up starts the match ready.
+The TV is split down the middle: the left half looks over Crimson's shoulder, the right over Azure's,
+and your own wizard turns see-through so it doesn't hide incoming spells.
 
-| Power-up | When | Effect | Recharge |
-| --- | --- | --- | --- |
-| Instant | Toggle before Cast | Your rival gets 25% less time to react (1.5 s instead of 2 s) | every turn |
-| Mirror | Toggle before Cast | A free copy of your spell, reflected across the centre line | every turn |
-| Ultra Block | While a spell flies at you | A wall over the whole lane: no damage, no ink | 9 turns |
-| Time Freeze | While a spell flies at you | The spell stops for 6 s; keep moving and drawing your shield | 6 turns |
+### Wand controls
 
-A mirrored copy never counts twice: where it lands on the original drawing it deals no extra damage.
-- First sorcerer to 0 HP loses. Both phones tap **Rematch** to go again; the other player opens.
+**Camera mode** (needs HTTPS, see below): tap **Use camera**, prop the phone up facing you, and hold both hands up.
+
+| Hand | Pose | Does |
+| --- | --- | --- |
+| Right | Pointing (index out, other fingers curled) | Draws with your fingertip |
+| Right | Open (all five fingers out) | Casts |
+| Right | Anything else (fist, pinch…) | Lifts the pen |
+| Left | Visible | Your shield follows your palm |
+
+A pose has to hold for a few frames before it acts, and the fingertip is smoothed. Chips under the
+picture turn red and blink when a hand is lost. Tracking runs on the phone; only stroke points, cast
+events and the shield position are sent, never video. If tracking is slow the camera resolution drops
+(640×480 → 480×360 → 320×240) before anything else.
+
+**Touch / mouse / keyboard** (always available): one finger or the mouse draws; a second finger or a
+right-drag moves the shield; **Cast!** or **Space** fires; **W A S D** or the arrow keys move the
+shield; **C** clears, **Z** undoes.
+
+All tuning lives in `public/shared/rules.js`.
 
 ## Run it
 
-Needs Node.js 18 or later.
+Needs Node.js 18 or later. Everything (three.js, the MediaPipe hand tracker and its model) is served
+from the Pi, so no internet is needed once `npm install` has run.
 
 ```sh
 npm install
+tools/make-certs.sh     # once: HTTPS certificates so phones may use the camera (needs openssl)
 npm start
 ```
 
@@ -44,6 +58,30 @@ npm start
 `?q=low` on the TV address lowers render resolution and particle count for slower Pis.
 If the QR code shows the wrong address (several network interfaces), start with `PUBLIC_HOST=192.168.x.y npm start`.
 
+### HTTPS and phone setup (camera mode)
+
+Phones only allow the camera on secure (HTTPS) pages. `tools/make-certs.sh` creates a small
+certificate authority of your own (`certs/ca.crt`) and a certificate for the Pi signed by it. The game
+then also runs on `https://<pi>:3443`. The QR code points at `http://<pi>:3000/`, which is a setup page:
+on a phone that already trusts the certificate it forwards straight into the game; otherwise it shows
+these steps. Each phone does them once.
+
+**iPhone / iPad**
+1. Scan the TV's code and open the page in **Safari**. Tap **Download certificate** → **Allow** → **Close**.
+2. **Settings** → **Profile Downloaded** (or **General → VPN & Device Management**) → **Inkcast Local CA** → **Install** → passcode → **Install**.
+3. **Settings → General → About → Certificate Trust Settings** → switch on **Inkcast Local CA** → **Continue**.
+4. Back on the setup page tap **Play with camera**, then **Use camera** in the game, and allow the camera.
+
+**Android**
+1. Scan the TV's code in **Chrome**. Tap **Download certificate** (if Chrome says it can't install it, it is still saved to Downloads).
+2. **Settings** → search **CA certificate** (usually **Security & privacy → More security settings → Encryption & credentials → Install a certificate → CA certificate**) → **Install anyway** → PIN → pick `inkcast-ca.crt`.
+3. Back on the setup page tap **Play with camera**, then **Use camera**, and allow the camera.
+
+If the Pi's IP address changes, run `tools/make-certs.sh` again and restart; the authority is kept, so
+phones don't need to repeat the steps. Giving the Pi a fixed address in your router avoids this. The
+private keys stay in `certs/` (not committed). Without certificates the game still runs on HTTP with
+touch controls; `http://<pi>:3000/play` always opens the touch-only wand.
+
 ## Raspberry Pi setup
 
 Intended for a Raspberry Pi 4 or 5 with Raspberry Pi OS (desktop), connected to the TV over HDMI. Not yet tried on real Pi hardware.
@@ -51,6 +89,7 @@ Intended for a Raspberry Pi 4 or 5 with Raspberry Pi OS (desktop), connected to 
 ```sh
 sudo apt install -y nodejs npm chromium-browser   # or install Node 20 from NodeSource
 git clone <this repo> /home/pi/inkcast && cd /home/pi/inkcast && npm install
+tools/make-certs.sh                                # HTTPS for camera mode (see above)
 
 # Start the server at boot
 sudo cp pi/inkcast.service /etc/systemd/system/
@@ -65,15 +104,20 @@ mkdir -p ~/.config/labwc && echo "/home/pi/inkcast/pi/kiosk.sh &" >> ~/.config/l
 
 | Path | Purpose |
 | --- | --- |
-| `public/shared/rules.js` | All tuning (ink, damage, timings, sizes), coordinate mapping, ink and hit maths. Shared by server, phones and TV. |
-| `server/game.js` | Authoritative duel: lobby, turns, ink, shields, movement, impact resolution, rematch |
-| `server/server.js` | HTTP static server, WebSockets, QR code for joining |
-| `public/phone/` | Wand controller: drawing canvas, ink meter, shield and dodge controls |
-| `public/tv/` | 3D arena (three.js): `scene.js` world and particles, `wizard.js` sorcerers, `spell.js` spell and shield effects, `tv.js` camera, HUD and flow |
+| `public/shared/rules.js` | All tuning (ink, regen, speeds, hitbox, shield), coordinate mapping, spell pieces and timing. Shared by server, phones and TV. |
+| `server/game.js` | Authoritative real-time duel: ink, drafts, casts, per-piece collision / block / hit / miss, HP, rematch |
+| `server/server.js` | HTTP + HTTPS static server, WebSockets, QR code, setup page and certificate download |
+| `public/phone/` | Wand: `phone.js` canvas, ink meter, touch/keyboard input; `hands.js` camera mode; `handpose.js` pose rules, smoothing, mapping |
+| `public/setup/` | First-time phone setup page (certificate install) |
+| `public/tv/` | 3D arena (three.js): `scene.js` world and particles, `wizard.js` sorcerers, `spell.js` spell trains, shields, hitboxes, `tv.js` split-screen cameras, HUD and flow |
+| `models/hand_landmarker.task` | MediaPipe Hand Landmarker model (Apache 2.0), served to phones |
+| `tools/make-certs.sh` | Makes the local certificate authority and the Pi's HTTPS certificate |
+| `tools/test-hands.cjs` | Checks handedness labels and pose rules on still photos in headless Chromium |
+| `tools/build-artifact.mjs` | Builds the in-browser test bench (two phones and a TV in one page) |
 | `pi/` | systemd unit and Chromium kiosk launcher |
 
 How hits work: the phone canvas is a square slice across the duel lane (4.4 × 4.4 units). Spells fly
-straight, so where you draw on your canvas is where the spell arrives. The defender's canvas is
-mirrored, because they face the other way. At impact each point of the spell is checked: if a shield
-stroke touches it, it is blocked; otherwise if it overlaps the defender's body (robe, head, hat), its
-ink becomes damage.
+straight, so where you draw on your canvas is where the spell arrives. Your rival's canvas is
+mirrored, because they face the other way. Each piece is checked when it reaches the defender's
+shield plane: inside the shield circle it is blocked; otherwise inside the hitbox it hits; otherwise it
+misses and flies on. Two enemy pieces that pass each other within `COLLIDE_DIST` both dissipate.

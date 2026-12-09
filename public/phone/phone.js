@@ -179,6 +179,15 @@ function keyboardShield(dt) {
 let hands = null;
 const canUseCamera = !!(navigator.mediaDevices?.getUserMedia) && window.isSecureContext && window.self === window.top;
 $('camBtn').classList.toggle('hidden', !canUseCamera);
+// On plain HTTP the camera is blocked; if the game box offers HTTPS, point to its setup page.
+if (!canUseCamera && !window.isSecureContext && window.self === window.top) {
+  fetch('/api/info').then((r) => r.json()).then((info) => {
+    if (!info.https) return;
+    $('camBtn').textContent = 'Camera setup';
+    $('camBtn').classList.remove('hidden');
+    $('camBtn').onclick = () => { location.href = '/'; };
+  }).catch(() => {});
+}
 $('camBtn').onclick = async () => {
   if (camMode) { hands?.stop(); hands = null; setCamMode(false); return; }
   $('camBtn').disabled = true;

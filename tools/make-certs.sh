@@ -1,0 +1,52 @@
+#!/usr/bin/env bash
+# Makes the certificates for HTTPS on your local network (phones only allow the camera on HTTPS).
+#
+#   certs/ca.crt      your own little certificate authority: install this ONCE on each phone
+#   certs/server.crt  the Pi's certificate, signed by that authority
+#
+# Run it again whenever the Pi's IP address changes: the authority is kept, so phones that
+# already trust it keep working. Extra names or IPs can be given as arguments:
+#   tools/make-certs.sh 192.168.1.50 inkcast.local
+set -euo pipefail
+cd "$(dirname "$0")/.."
+mkdir -p certs
+cd certs
+
+if [ ! -f ca.key ]; then
+  echo "Creating the Inkcast certificate authority (certs/ca.crt)…"
+  openssl genrsa -out ca.key 2048 2>/dev/null
+  openssl req -x509 -new -key ca.key -sha256 -days 3650 -out ca.crt \
+    -subj "/CN=Inkcast Local CA/O=Inkcast" \
+    -addext "basicConstraints=critical,CA:TRUE" \
+    -addext "keyUsage=critical,keyCertSign,cRLSign"
+fi
+
+# Names the server answers to: localhost, this machine's name, every LAN IPv4, plus arguments.
+dns=("localhost" "$(hostname)" "$(hostname).local")
+ips=("127.0.0.1")
+for ip in $(hostname -I 2>/dev/null || true); do
+  [[ "$ip" == *.*.*.* ]] && ips+=("$ip")
+done
+for extra in "$@"; do
+  if [[ "$extra" =~ ^[0-9.]+$ ]]; then ips+=("$extra"); else dns+=("$extra"); fi
+done
+san=""
+for n in "${dns[@]}"; do san+="DNS:$n,"; done
+for n in "${ips[@]}"; do san+="IP:$n,"; done
+san="${san%,}"
+
+# iPhones reject server certificates valid for more than 825 days or without serverAuth/SAN.
+openssl genrsa -out server.key 2048 2>/dev/null
+openssl req -new -key server.key -out server.csr -subj "/CN=Inkcast"
+cat > server.ext <<EOF
+basicConstraints=CA:FALSE
+keyUsage=critical,digitalSignature,keyEncipherment
+extendedKeyUsage=serverAuth
+subjectAltName=$san
+EOF
+openssl x509 -req -in server.csr -CA ca.crt -CAkey ca.key -CAcreateserial -out server.crt -days 825 -sha256 -extfile server.ext 2>/dev/null
+rm -f server.csr server.ext
+chmod 600 ca.key server.key
+
+echo "Done. The server certificate covers: ${san//,/ }"
+echo "Restart the server (npm start); phones install the authority from http://<pi-address>:3000/"

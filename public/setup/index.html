@@ -1,0 +1,92 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#0b0716">
+  <title>Inkcast · Wand setup</title>
+  <style>
+    * { box-sizing: border-box; }
+    body { margin: 0; min-height: 100vh; background: radial-gradient(ellipse at top, #1d1238, #09050f 70%); color: #f2eaff;
+      font: 16px/1.45 system-ui, -apple-system, "Segoe UI", sans-serif; padding: 22px 18px 40px; }
+    h1 { margin: 0 0 4px; font: italic 900 34px Georgia, serif; text-shadow: 0 0 18px #a070ff; }
+    .sub { margin: 0 0 18px; color: #c9b6f2; }
+    #status { padding: 12px 14px; border-radius: 12px; background: #1a0f2e; border: 1px solid #ffffff22; margin-bottom: 18px; }
+    #status.ok { border-color: #6dff9b; }
+    .btn { display: block; width: 100%; text-align: center; padding: 15px; margin: 10px 0; border-radius: 14px; font-weight: 700; font-size: 18px;
+      color: #fff; text-decoration: none; background: #2a1a4a; border: 2px solid #ffffff2a; }
+    .btn.main { background: linear-gradient(180deg, #8b5cff, #5a2cd6); border-color: #b9a0ff; }
+    .btn.quiet { background: transparent; font-weight: 500; font-size: 15px; }
+    details { margin: 14px 0; padding: 12px 14px; border-radius: 12px; background: #140c26; border: 1px solid #ffffff1a; }
+    details[open] { border-color: #a070ff66; }
+    summary { font-weight: 700; cursor: pointer; }
+    ol { padding-left: 22px; margin: 10px 0 0; }
+    li { margin: 8px 0; }
+    b { color: #fff; }
+    code { background: #ffffff14; padding: 1px 5px; border-radius: 5px; }
+    .note { color: #a898c8; font-size: 14px; }
+  </style>
+</head>
+<body>
+  <h1>Inkcast</h1>
+  <p class="sub">Wand setup: one time per phone</p>
+  <div id="status">Checking whether this phone already trusts the Inkcast certificate…</div>
+
+  <p>Camera mode (draw in the air with your finger) needs a secure connection. Your phone has to trust this game's own
+    certificate <b>once</b>. After that, scanning the TV's code takes you straight into the game.</p>
+
+  <a class="btn" href="/ca.crt" download="inkcast-ca.crt">1 · Download certificate</a>
+
+  <details id="ios">
+    <summary>iPhone / iPad (Safari)</summary>
+    <ol>
+      <li>Open this page in <b>Safari</b> (other browsers can't install profiles). Tap <b>Download certificate</b>, then <b>Allow</b>, then <b>Close</b>.</li>
+      <li>Open <b>Settings</b>. Tap <b>Profile Downloaded</b> near the top (or <b>General → VPN &amp; Device Management</b>), choose <b>Inkcast Local CA</b>, tap <b>Install</b>, enter your passcode, and tap <b>Install</b> again.</li>
+      <li>Go to <b>Settings → General → About → Certificate Trust Settings</b>, switch on <b>Inkcast Local CA</b>, and tap <b>Continue</b>.</li>
+      <li>Come back here and tap <b>Play with camera</b>. Allow the camera when asked.</li>
+    </ol>
+  </details>
+
+  <details id="android">
+    <summary>Android (Chrome)</summary>
+    <ol>
+      <li>Tap <b>Download certificate</b>. If Chrome says it can't install it from here, that's normal: the file is saved to <b>Downloads</b>.</li>
+      <li>Open <b>Settings</b> and search for <b>CA certificate</b> (usually <b>Security &amp; privacy → More security settings → Encryption &amp; credentials → Install a certificate → CA certificate</b>).</li>
+      <li>Tap <b>Install anyway</b>, confirm with your PIN, and pick <code>inkcast-ca.crt</code> from Downloads.</li>
+      <li>Come back here and tap <b>Play with camera</b>. Allow the camera when asked.</li>
+    </ol>
+  </details>
+
+  <a class="btn main" id="secureLink" href="#">2 · Play with camera</a>
+  <a class="btn quiet" href="/play">Play without camera (touch controls)</a>
+
+  <p class="note">The certificate only makes your phone trust this game box on your own Wi-Fi. It is made on the Pi and never leaves your network. You can remove it later in the same settings screen.</p>
+
+  <script type="module">
+    const status = document.getElementById('status');
+    const ua = navigator.userAgent;
+    const ios = /iPhone|iPad|iPod/.test(ua) || (/Macintosh/.test(ua) && navigator.maxTouchPoints > 1);
+    document.getElementById(ios ? 'ios' : /Android/.test(ua) ? 'android' : 'ios').open = true;
+
+    const info = await (await fetch('/api/info', { cache: 'no-store' })).json().catch(() => ({}));
+    if (!info.https) {
+      status.textContent = 'Secure mode is not set up on the game box yet. You can still play with touch controls.';
+      document.getElementById('secureLink').href = '/play';
+    } else {
+      const secure = `https://${location.hostname}:${info.https}/`;
+      document.getElementById('secureLink').href = secure;
+      // If the phone already trusts the certificate, this request succeeds: go straight in.
+      const ctl = new AbortController();
+      setTimeout(() => ctl.abort(), 3000);
+      try {
+        await fetch(secure + 'api/info', { mode: 'no-cors', cache: 'no-store', signal: ctl.signal });
+        status.textContent = 'This phone trusts the game box. Taking you in…';
+        status.classList.add('ok');
+        location.replace(secure);
+      } catch {
+        status.textContent = 'This phone doesn\'t trust the game box yet. Follow the steps below (takes about a minute).';
+      }
+    }
+  </script>
+</body>
+</html>
