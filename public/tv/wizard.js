@@ -6,7 +6,7 @@
 import * as THREE from 'three';
 import { PLAYER_COLORS, RULES as R } from '/shared/rules.js';
 import { clothDetail, hairDetail, bark } from './textures.js';
-import { glowTexture } from './scene.js';
+import { glowTexture, addRim } from './scene.js';
 import { model, applyMaterials } from './models.js';
 
 const HIT_RED = new THREE.Color(1, 0.15, 0.1);
@@ -26,7 +26,7 @@ export class Wizard {
     // Deep, painterly robes in the player's colour (like the red and blue wizards of old book
     // covers), a darker mantle, white hair, a rope belt.
     this.mats = [];
-    const lam = (opts) => { const m = new THREE.MeshLambertMaterial({ vertexColors: true, ...opts }); this.mats.push(m); return m; };
+    const lam = (opts) => { const m = addRim(new THREE.MeshLambertMaterial({ vertexColors: true, ...opts }), 0x7a90ff, 0.5); this.mats.push(m); return m; };
     const robe = color.clone().multiplyScalar(0.42);
     const M = {
       Robe: lam({ color: robe, ...clothDetail(1.6, 1.2, 0.35) }),

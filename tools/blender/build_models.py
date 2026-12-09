@@ -608,12 +608,26 @@ def build_tower():
     mesh('Deck', finish(bm), 'Cobble', root)
 
     bm = bmesh.new()                                                         # merlons, open toward the rival
+    r = random.Random(11)
     for i in range(18):
-        a = TAU * i / 18
+        a = TAU * i / 18 + r.uniform(-0.03, 0.03)
         if abs(math.atan2(math.sin(a - front), math.cos(a - front))) < 0.8:
             continue
-        fs = box(bm, 0, 1.88, 0.2, 0.46, 0.3, 0.4, taper=0.94)
-        rotate_faces(bm, fs, a - math.pi / 2)
+        # weathered blocks: each its own size, bevelled, chipped and a little out of true
+        h = r.uniform(0.3, 0.5) * (0.6 if r.random() < 0.15 else 1)
+        fs = box(bm, 0, 1.88, 0.0 + h / 2, r.uniform(0.38, 0.5), r.uniform(0.28, 0.34), h, taper=r.uniform(0.86, 0.97))
+        edges = list({e for f in fs for e in f.edges})
+        bmesh.ops.bevel(bm, geom=edges, offset=0.025, segments=1, affect='EDGES', profile=0.5)
+        new_faces = [f for f in bm.faces if all(abs(v.co.y - 1.88) < 0.3 and abs(v.co.x) < 0.4 and v.co.z > -0.05 for v in f.verts) and not f.tag]
+        moved = {v for f in new_faces for v in f.verts}
+        seed = Vector((r.uniform(0, 50), r.uniform(0, 50), 0))
+        tilt = r.uniform(-0.06, 0.06)
+        for v in moved:
+            v.co += Vector((noise.noise(v.co * 7 + seed), noise.noise(v.co * 7 + seed + Vector((3, 0, 0))), noise.noise(v.co * 7 - seed))) * 0.03
+            v.co.x += v.co.z * tilt
+        rotate_faces(bm, new_faces, a - math.pi / 2)
+        for f in new_faces:
+            f.tag = True
     box_uv(bm)
     mesh('Merlons', finish(bm), 'Brick', root, angle=30)
 

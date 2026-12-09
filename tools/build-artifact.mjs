@@ -24,11 +24,13 @@ function must(text, from, to) {
 const relImports = (t) => t.replaceAll("from '/shared/", "from '../shared/");
 
 for (const f of ['scene.js', 'wizard.js', 'spell.js', 'textures.js', 'models.js']) write(`tv/${f}`, relImports(read(`public/tv/${f}`)));
-// The Blender-made models (binary .glb files)
-for (const f of fs.readdirSync(path.join(SRC, 'tv', 'models')).filter((n) => n.endsWith('.glb'))) {
-  fs.mkdirSync(path.join(OUT, 'tv', 'models'), { recursive: true });
-  fs.copyFileSync(path.join(SRC, 'tv', 'models', f), path.join(OUT, 'tv', 'models', f));
-}
+// The Blender-made models and the pre-rendered world (binary files, copied as they are)
+const copyDir = (dir, keep) => {
+  fs.mkdirSync(path.join(OUT, dir), { recursive: true });
+  for (const f of fs.readdirSync(path.join(SRC, dir)).filter(keep)) fs.copyFileSync(path.join(SRC, dir, f), path.join(OUT, dir, f));
+};
+copyDir('tv/models', (n) => ['wizard.glb', 'tower.glb'].includes(n));
+copyDir('tv/world', (n) => /\.(webp|json)$/.test(n));
 write('tv/tv.js', must(relImports(read('public/tv/tv.js')), "fetch('/api/join')", "fetch('join.json')"));
 write('tv/tv.css', must(read('public/tv/tv.css'), ' cursor: none;', ''));
 write('phone/phone.js', relImports(read('public/phone/phone.js')));
@@ -37,6 +39,7 @@ write('phone/phone.css', read('public/phone/phone.css'));
 for (const f of ['tracker.js', 'handpose.js', 'fakehands.js']) write(`phone/${f}`, read(`public/phone/${f}`));
 for (const f of ['three.module.js', 'three.core.js']) write(`vendor/three/${f}`, read(`node_modules/three/build/${f}`));
 write('vendor/three/LICENSE', read('node_modules/three/LICENSE'));
+// GLTFLoader and what it imports
 for (const f of ['loaders/GLTFLoader.js', 'utils/BufferGeometryUtils.js', 'utils/SkeletonUtils.js']) write(`vendor/three/addons/${f}`, read(`node_modules/three/examples/jsm/${f}`));
 write('shared/rules.js', read('public/shared/rules.js'));
 write('shared/net.js', read('tools/artifact/net.js'));

@@ -59,7 +59,7 @@ const memo = (key, make) => { if (!cache.has(key)) cache.set(key, make()); retur
 function clone(t, rx, ry) { const c = t.clone(); c.repeat.set(rx, ry); c.needsUpdate = true; return c; }
 
 // ---------- cobblestone ----------
-function cobbleCanvases(size = 512, n = 6) {
+function cobbleCanvases(size = 512, n = 9) {
   const height = new Float32Array(size * size);
   const map = paint(size, (u, v) => {
     const x = u * n, y = v * n, ci = Math.floor(x), cj = Math.floor(y);

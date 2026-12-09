@@ -22,10 +22,14 @@ renderer.toneMapping = THREE.NoToneMapping;     // keep the saturated, painted c
 const scene = new THREE.Scene();
 
 await loadModels();                   // the Blender-made models (public/tv/models)
-const arena = buildArena(scene, renderer, { low: LOW });
+const arena = await buildArena(scene, renderer, { low: LOW });
 const particles = new Particles(scene, LOW ? 4000 : 9000);
 const wizards = [new Wizard(0), new Wizard(1)];
-for (const w of wizards) { scene.add(w.root); w.setGhost(false); }
+for (const w of wizards) {
+  scene.add(w.root);
+  w.setGhost(false);
+  w.root.traverse((o) => { if (o.isMesh) o.castShadow = true; });
+}
 const shields = [0, 1].map((s) => new ShieldDisc(scene, particles, s));
 for (const s of [0, 1]) scene.add(hitboxFrame(s));
 
@@ -36,7 +40,8 @@ function makeCam(fov) {
 }
 const halfCams = [makeCam(58), makeCam(58)];
 const fullCam = makeCam(50);
-halfCams.forEach((c, s) => { c.pos.set(mirrorFor(s) * 6, 10, playerZ(s) - laneDir(s) * 14); });
+// The world beyond the towers is pre-rendered from where each camera stands, so cameras cut to
+// their spot (see stepCam) and then only sway or turn.
 
 let W = 1, H = 1;
 function resize() {
@@ -253,6 +258,7 @@ window.addEventListener('keydown', (e) => {
 // ---------- camera director ----------
 function directHalf(c, s, t) {
   // Over the player's right shoulder (screen right for that player), looking down the lane.
+  c.view = `slot${s}`;
   const z = playerZ(s), f = laneDir(s);
   c.wantPos.set(mirrorFor(s) * 1.3, 3.9 + Math.sin(t * 0.4 + s) * 0.05, z - f * 5);
   c.wantLook.set(0, 1.25, z + f * 10);
@@ -260,20 +266,30 @@ function directHalf(c, s, t) {
 }
 
 function directFull(c, t) {
+  // Each mode has a fixed spot (its panorama was rendered from there) and only turns.
   if (S?.phase === 'gameover' && S.winner !== -1) {
-    const w = wizards[S.winner], z = w.root.position.z, a = t * 0.25;
-    c.wantPos.set(Math.cos(a) * 6, 2.6, z + Math.sin(a) * 6);
-    c.wantLook.set(0, 1.3, z);
+    // in front of the winner, slowly panning across them
+    const s = S.winner, z = playerZ(s), f = laneDir(s);
+    c.view = `win${s}`;
+    c.wantPos.set(0, 2.6, z + f * 6);
+    c.wantLook.set(Math.sin(t * 0.3) * 1.2, 2.0, z);
     return 1.6;
   }
-  const a = t * 0.08;
-  c.wantPos.set(Math.cos(a) * 15, 9 + Math.sin(t * 0.2), Math.sin(a) * 15);
-  c.wantLook.set(0, -0.5, 0);
+  // lobby: high over the lake, turning slowly all the way round
+  const a = t * 0.06;
+  c.view = 'lobby';
+  c.wantPos.set(0, 7, 0);
+  c.wantLook.set(Math.sin(a) * 10, 7 - 2.7, -Math.cos(a) * 10);
   return 1;
 }
 
 function stepCam(c, lerp, dt) {
   const k = 1 - Math.exp(-lerp * dt);
+  if (c.view !== c.lastView) {            // a new spot: cut straight there, as the backdrop does
+    c.pos.copy(c.wantPos);
+    c.look.copy(c.wantLook);
+    c.lastView = c.view;
+  }
   c.pos.lerp(c.wantPos, k);
   c.look.lerp(c.wantLook, k);
   c.camera.position.copy(c.pos);
@@ -301,7 +317,7 @@ function frame() {
   for (const s of shields) s.update(t, dt);
   arena.pedestals.forEach((p, i) => p.update(t, S?.phase === 'duel' && now - lastCast[i] < 1500));
   for (const w of wizards) w.update(t, dt);
-  arena.update(t, renderer.domElement.height);
+  arena.update(t);
   particles.update(dt, renderer.domElement.height);
 
   if (split()) {
@@ -312,6 +328,7 @@ function frame() {
       renderer.setViewport(x, 0, w, H);
       renderer.setScissor(x, 0, w, H);
       wizards[s].setGhost(true);
+      arena.setView(c.view, c.camera);
       renderer.render(scene, c.camera);
       wizards[s].setGhost(false);
     });
@@ -319,6 +336,7 @@ function frame() {
   } else {
     stepCam(fullCam, directFull(fullCam, t), dt);
     renderer.setViewport(0, 0, W, H);
+    arena.setView(fullCam.view, fullCam.camera);
     renderer.render(scene, fullCam.camera);
   }
   requestAnimationFrame(frame);
