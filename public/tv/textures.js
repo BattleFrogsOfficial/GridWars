@@ -1,6 +1,6 @@
 // Procedural textures for the arena's painted, late-90s fantasy-CGI look: cobblestone, mossy
 // stone brick, saturated grass, robe fabric, bark, the moon, a spiral galaxy, and a swirling
-// cobalt-and-violet sky. Everything is generated at load, so the game needs no image files.
+// dark, stormy night sky with moonlit cloud edges. Everything is generated at load, so the game needs no image files.
 
 import * as THREE from 'three';
 
@@ -291,6 +291,7 @@ export function galaxyTexture() {
 const SKY_FRAG = `
 varying vec2 vUv;
 uniform float seed;
+uniform vec3 moonDir, galaxyDir;
 float h31(vec3 p) { p = fract(p * vec3(0.1031, 0.1137, 0.1311) + seed); p += dot(p, p.yzx + 19.19); return fract((p.x + p.y) * p.z); }
 float n3(vec3 x) {
   vec3 i = floor(x), f = fract(x); f = f * f * (3.0 - 2.0 * f);
@@ -301,30 +302,44 @@ float fbm(vec3 p) { float v = 0.0, a = 0.5; for (int i = 0; i < 6; i++) { v += a
 void main() {
   float lon = vUv.x * 6.2831853, lat = (vUv.y - 0.5) * 3.14159265;
   vec3 d = vec3(cos(lat) * cos(lon), sin(lat), cos(lat) * sin(lon));
+  vec3 w = vec3(-d.x, d.y, d.z);                       // the direction in the scene (SphereGeometry's UVs)
+  float moon = max(dot(w, moonDir), 0.0), gal = max(dot(w, galaxyDir), 0.0);
   vec3 p = d * 1.8;
   vec3 q = vec3(fbm(p), fbm(p + vec3(5.2, 1.3, 2.8)), fbm(p + vec3(9.1, 3.7, 6.4)));
   vec3 r = vec3(fbm(p + q * 2.5 + vec3(1.7, 9.2, 0.3)), fbm(p + q * 2.5 + vec3(8.3, 2.8, 4.1)), 0.0);
   float v = fbm(p * 1.4 + r * 3.2);
-  float wisp = smoothstep(0.5, 0.8, v);
-  vec3 col = mix(vec3(0.02, 0.02, 0.10), vec3(0.08, 0.16, 0.62), smoothstep(0.28, 0.6, v));
-  col = mix(col, vec3(0.42, 0.56, 1.0), wisp * 0.85);
-  float pur = smoothstep(0.5, 0.75, fbm(p * 0.8 + vec3(3.0, 1.0, 7.0)));
-  col = mix(col, vec3(0.42, 0.14, 0.6), pur * 0.6 * (1.0 - wisp));
-  col *= mix(1.15, 0.5, smoothstep(0.1, 1.3, lat));
-  col = mix(col, vec3(0.03, 0.04, 0.14), smoothstep(0.02, -0.25, lat));
+  float vs = fbm(p * 1.4 + r * 3.2 + (moonDir - w) * 0.16);   // a step toward the moon: lit cloud edges
+  // a near-black night, deep indigo where the clouds thin
+  vec3 col = mix(vec3(0.01, 0.012, 0.04), vec3(0.05, 0.065, 0.19), smoothstep(0.2, 0.55, v));
+  // heavy storm clouds: dark masses, their rims silvered by the moon and bruised violet in the folds
+  float cloud = smoothstep(0.45, 0.7, v);
+  float edge = clamp((v - vs) * 14.0, 0.0, 1.0) * cloud;
+  float lightNear = 0.45 + 0.9 * pow(moon, 6.0);
+  col = mix(col, mix(vec3(0.015, 0.016, 0.035), vec3(0.09, 0.1, 0.17), smoothstep(0.6, 0.85, v) * lightNear), cloud * 0.92);
+  col += vec3(0.5, 0.58, 0.85) * edge * lightNear;
+  float fold = smoothstep(0.5, 0.75, fbm(p * 0.8 + vec3(3.0, 1.0, 7.0)));
+  col = mix(col, vec3(0.2, 0.06, 0.3), fold * 0.45 * (1.0 - cloud * 0.5));
+  // the moon's cold glow through the cloud, a violet glow round the galaxy
+  col += vec3(0.25, 0.32, 0.55) * pow(moon, 24.0) * (1.0 - 0.6 * cloud) + vec3(0.1, 0.13, 0.25) * pow(moon, 5.0);
+  col += vec3(0.14, 0.05, 0.24) * pow(gal, 16.0) * (1.0 - 0.6 * cloud);
+  // darker overhead; a violet-blue haze at the horizon to meet the rendered mist
+  col *= mix(1.0, 0.45, smoothstep(0.15, 1.2, lat));
+  col = mix(col, vec3(0.13, 0.13, 0.3), smoothstep(0.32, 0.0, lat) * 0.85);
+  col = mix(col, vec3(0.06, 0.07, 0.17), smoothstep(0.02, -0.25, lat));
+  // sparse, faint stars in the gaps
   vec3 sp = d * 240.0, cell = floor(sp), f = fract(sp) - 0.5;
   float sr = h31(cell + 7.0);
-  float star = step(0.982, sr) * smoothstep(0.18, 0.0, length(f)) * (1.0 - smoothstep(0.3, 0.6, v)) * smoothstep(-0.05, 0.15, lat);
-  col += vec3(0.85, 0.9, 1.0) * star * (0.6 + 0.8 * h31(cell + 3.0));
+  float star = step(0.988, sr) * smoothstep(0.16, 0.0, length(f)) * (1.0 - smoothstep(0.3, 0.5, v)) * smoothstep(0.05, 0.3, lat);
+  col += vec3(0.75, 0.8, 1.0) * star * (0.3 + 0.6 * h31(cell + 3.0));
   gl_FragColor = vec4(pow(col, vec3(2.2)), 1.0);   // intended display colours → linear
 }`;
 
-export function skyTexture(renderer, low = false) {
+export function skyTexture(renderer, low = false, moonDir = new THREE.Vector3(0, 0, -1), galaxyDir = new THREE.Vector3(0, 0, 1)) {
   const [w, h] = low ? [1024, 512] : [2048, 1024];
   // RepeatWrapping across: the TV makes the clouds flow, across the seam too
   const rt = new THREE.WebGLRenderTarget(w, h, { generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter, wrapS: THREE.RepeatWrapping });
   const quad = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), new THREE.ShaderMaterial({
-    uniforms: { seed: { value: 0.37 } },
+    uniforms: { seed: { value: 0.37 }, moonDir: { value: moonDir }, galaxyDir: { value: galaxyDir } },
     vertexShader: 'varying vec2 vUv; void main(){ vUv = uv; gl_Position = vec4(position.xy, 0.0, 1.0); }',
     fragmentShader: SKY_FRAG,
     depthTest: false, depthWrite: false,

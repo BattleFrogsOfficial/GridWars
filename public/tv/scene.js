@@ -1,5 +1,5 @@
 // The arena at night, in the style of late-90s pre-rendered fantasy CGI. Two round stone towers
-// (the pedestals) rise from a dark, glowing lake under a cobalt-and-violet sky that slowly swirls,
+// (the pedestals) rise from a dark, glowing lake under a dark, stormy night sky that slowly swirls,
 // with a giant moon at one end and a spiral galaxy at the other.
 //
 // Everything beyond the towers (the lake's broken cliffs, the meadows and hills, two giant
@@ -293,7 +293,7 @@ export class Pedestal {
 
 // ---------- the sky: the baked clouds, made to flow round a few slow whirlpools ----------
 function skyDome(renderer, low) {
-  const mat = new THREE.MeshBasicMaterial({ map: skyTexture(renderer, low), side: THREE.BackSide, fog: false, depthWrite: false });
+  const mat = new THREE.MeshBasicMaterial({ map: skyTexture(renderer, low, MOON_DIR, GALAXY_DIR), side: THREE.BackSide, fog: false, depthWrite: false });
   const uniforms = { uT: { value: 0 } };
   mat.onBeforeCompile = (sh) => {
     sh.uniforms.uT = uniforms.uT;
@@ -399,7 +399,6 @@ export async function buildArena(scene, renderer, { low = false } = {}) {
       sky.position.copy(camera.position);
     },
     update(t) {
-      dome.rotation.y = t * 0.003;
       skyU.uT.value = t;
       water.material.uniforms.t.value = t;
       for (const m of mists) m.material.uniforms.t.value = t;
