@@ -38,17 +38,18 @@ export class Director {
     this.roam = [
       // the player's wizard, face on, the light drifting across
       (u) => [V(0, 2.6, z + f * 6), V(Math.sin(u * 0.25) * 0.9, 1.9, z), 48],
-      // from the lakeside on the player's side: from their wizard across to the rival
-      (u) => [V(m * 11, 4.5, 0), pan(own, rival, u - 1, ROAM_SHOT - 2), 56],
+      // from the lakeside on the player's side: their wizard, a quick swing across, the rival
+      // (a slow pan would spend most of the shot on the empty middle of the lake)
+      (u) => [V(m * 11, 4.5, 0), pan(own, rival, u - 2.6, 2.3), 42],
       // high over the lake, looking down on the rival's tower, then round to the player's: the view
       // swings round by the player's side of the shore (a straight pan would pass straight down
       // at the empty middle of the lake, below what the world was rendered for)
       (u) => {
-        const a = Math.PI * sstep((u - 1) / (ROAM_SHOT - 2));
+        const a = Math.PI * sstep((u - 2.4) / 2.8);
         return [V(0, 7, 0), V(m * Math.sin(a) * 9, 0.6, f * Math.cos(a) * 9), 58];
       },
       // from the far lakeside: the rival, then the player
-      (u) => [V(-m * 11, 4.5, 0), pan(rival.clone().setX(0.3), own, u - 1.5, ROAM_SHOT - 2.5), 56],
+      (u) => [V(-m * 11, 4.5, 0), pan(rival.clone().setX(0.3), own, u - 2.6, 2.3), 42],
       // the rival, face on
       (u) => [V(0, 2.6, zr - f * 6), V(Math.sin(u * 0.25 + 1) * 0.9, 1.9, zr), 48],
     ];
