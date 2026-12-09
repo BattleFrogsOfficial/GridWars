@@ -18,7 +18,10 @@ export function createAudio({ volume = 0.8 } = {}) {
     comp.threshold.value = -14; comp.ratio.value = 4; comp.attack.value = 0.004; comp.release.value = 0.2;
     master = ac.createGain();
     master.gain.value = volume;
-    master.connect(comp).connect(ac.destination);
+    // and a hard limiter after it, so a big moment (the pillar bursting) never clips
+    const lim = ac.createDynamicsCompressor();
+    lim.threshold.value = -3; lim.knee.value = 0; lim.ratio.value = 20; lim.attack.value = 0.001; lim.release.value = 0.1;
+    master.connect(comp).connect(lim).connect(ac.destination);
     // reverb: a convolver fed with decaying stereo noise (a stone hall)
     verb = ac.createConvolver();
     const len = ac.sampleRate * 2.6, ir = ac.createBuffer(2, len, ac.sampleRate);

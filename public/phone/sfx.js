@@ -54,11 +54,12 @@ export const sfx = {
   victory() {
     if (!A.ready) return;
     const o = A.out({ wet: 0.5 });
-    [[0, 0], [4, 0.14], [7, 0.28], [12, 0.42]].forEach(([n, at]) => A.tone({ type: 'triangle', f: note(n), at, dur: 1.2, gain: 0.14, dest: o }));
+    [[0, 0], [4, 0.14], [7, 0.28], [12, 0.42]].forEach(([n, at]) => A.tone({ type: 'triangle', f: note(n), at, dur: 1.2, gain: 0.3, dest: o }));
+    A.chord([note(0), note(7), note(12), note(16)], { type: 'sawtooth', at: 0.42, dur: 1.6, attack: 0.05, gain: 0.05, dest: o });
   },
   defeat() {
     if (!A.ready) return;
     const o = A.out({ wet: 0.6 });
-    [[0, 0], [-2, 0.3], [-5, 0.6]].forEach(([n, at]) => A.tone({ type: 'sine', f: note(n - 12), at, dur: 1.4, gain: 0.16, dest: o }));
+    [[0, 0], [-2, 0.3], [-5, 0.6]].forEach(([n, at]) => A.tone({ type: 'triangle', f: note(n - 12), at, dur: 1.4, gain: 0.34, dest: o }));
   },
 };
