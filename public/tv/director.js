@@ -40,8 +40,13 @@ export class Director {
       (u) => [V(0, 2.6, z + f * 6), V(Math.sin(u * 0.25) * 0.9, 1.9, z), 48],
       // from the lakeside on the player's side: from their wizard across to the rival
       (u) => [V(m * 11, 4.5, 0), pan(own, rival, u - 1, ROAM_SHOT - 2), 56],
-      // high over the lake, looking down on the rival's tower, then round to the player's
-      (u) => [V(0, 7, 0), pan(rival, own, u - 1, ROAM_SHOT - 2).setY(0.6), 58],
+      // high over the lake, looking down on the rival's tower, then round to the player's: the view
+      // swings round by the player's side of the shore (a straight pan would pass straight down
+      // at the empty middle of the lake, below what the world was rendered for)
+      (u) => {
+        const a = Math.PI * sstep((u - 1) / (ROAM_SHOT - 2));
+        return [V(0, 7, 0), V(m * Math.sin(a) * 9, 0.6, f * Math.cos(a) * 9), 58];
+      },
       // from the far lakeside: the rival, then the player
       (u) => [V(-m * 11, 4.5, 0), pan(rival.clone().setX(0.3), own, u - 1.5, ROAM_SHOT - 2.5), 56],
       // the rival, face on

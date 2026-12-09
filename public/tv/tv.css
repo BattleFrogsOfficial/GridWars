@@ -105,7 +105,7 @@ body.split #divider { opacity: 1; }
 #results figure.won .frame { animation: glowPulse 1.6s ease-in-out infinite; }
 #results figure.won figcaption::before { content: '♛ '; color: #ffd36a; }
 @keyframes glowPulse { 50% { box-shadow: 0 0 0 .5vh #120e18, 0 0 0 1vh var(--c), 0 0 0 1.4vh #ffe08a, 0 0 8vh var(--c); } }
-#results figure.lost .frame img { filter: grayscale(1) brightness(.55) contrast(1.2) sepia(.3); }
+#results figure.lost .frame img { filter: grayscale(1) brightness(.8) contrast(1.15) sepia(.3); }
 #results figure.lost .frame::after { content: ''; position: absolute; inset: 0;
   background: linear-gradient(45deg, transparent 47%, #ff3a3acc 48%, #ff3a3acc 52%, transparent 53%), linear-gradient(-45deg, transparent 47%, #ff3a3acc 48%, #ff3a3acc 52%, transparent 53%); }
 #results figure.lost figcaption { opacity: .6; text-decoration: line-through; text-decoration-color: #ff3a3a88; }

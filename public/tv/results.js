@@ -18,11 +18,17 @@ export function portrait(renderer, scene, arena, wizard, size = 256) {
   rt.texture.colorSpace = THREE.SRGBColorSpace;
   const z = playerZ(wizard.slot), f = laneDir(wizard.slot);
   const cam = new THREE.PerspectiveCamera(30, 1, 0.1, 1200);
-  cam.position.set(0.35 * (wizard.slot ? -1 : 1), 2.15, z + f * 2.6);
-  cam.lookAt(0, 2.0, z);
+  cam.position.set(0.35 * (wizard.slot ? -1 : 1), 1.75, z + f * 2.6);   // a little below the hat brim, to see the face
+  cam.lookAt(0, 1.95, z);
   arena.setView(cam);
+  // stood up straight for the picture (the loser has already fallen back by now)
+  const lean = wizard.body.rotation.x;
+  wizard.body.rotation.x = 0;
+  wizard.body.updateMatrixWorld(true);
   renderer.setRenderTarget(rt);
   renderer.render(scene, cam);
+  wizard.body.rotation.x = lean;
+  wizard.body.updateMatrixWorld(true);
   const px = new Uint8Array(size * size * 4);
   renderer.readRenderTargetPixels(rt, 0, 0, size, size, px);
   renderer.setRenderTarget(null);
