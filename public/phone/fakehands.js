@@ -13,6 +13,11 @@
 //   L                         show / hide the left hand
 //   H                         hide / show the right hand
 //   J                         jitter on / off (camera-like noise, to see the smoothing)
+//
+// On a touch screen (no mouse buttons, no Shift) two buttons below the picture stand in:
+//   finger on the picture      right hand, pointing → draws (lift = fist)
+//   Cast                       open hand: tap for a quick open, or hold it
+//   Shield (toggle)            while on, a finger on the picture moves the left hand (the shield) instead
 
 import { createTracker } from './tracker.js';
 
@@ -83,13 +88,14 @@ function placeHand(pose, sx, anchorU, anchorV, jitter) {
   };
 }
 
-export async function startFakeHands({ canvas, surface, wand, toPlane, onInfo = () => {} }) {
+export async function startFakeHands({ canvas, surface, wand, toPlane, onInfo = () => {}, buttons = null }) {
   const tracker = createTracker({ wand, toPlane });
   const ctx = canvas.getContext('2d');
   const st = {
     cursor: [0.6, 0.45], rightIn: false, rightHidden: false,
     pointing: false, openHeld: false, openUntil: 0,
     left: [0.27, 0.62], leftShown: true, jitter: true,
+    shieldMode: false,             // touch: the finger moves the left hand instead
   };
   const keys = new Set();
 
@@ -100,17 +106,19 @@ export async function startFakeHands({ canvas, surface, wand, toPlane, onInfo = 
   const on = (el, type, fn) => { el.addEventListener(type, fn); return () => el.removeEventListener(type, fn); };
   const offs = [
     on(surface, 'pointermove', (e) => {
-      if (e.shiftKey) st.left = toUV(e);
+      if (e.shiftKey || (st.shieldMode && e.pointerType !== 'mouse')) st.left = toUV(e);
       else { st.cursor = toUV(e); st.rightIn = true; }
     }),
     on(surface, 'pointerenter', () => { st.rightIn = true; }),
-    on(surface, 'pointerleave', () => { if (!st.pointing && !st.openHeld) st.rightIn = false; }),
+    on(surface, 'pointerleave', (e) => { if (!st.pointing && !st.openHeld && e.pointerType === 'mouse') st.rightIn = false; }),
     on(surface, 'pointerdown', (e) => {
       surface.setPointerCapture(e.pointerId);
+      if (st.shieldMode && e.pointerType !== 'mouse') { st.left = toUV(e); st.leftShown = true; return; }
       st.rightIn = true;
       if (e.button === 2) st.openHeld = true; else st.pointing = true;
     }),
     on(surface, 'pointerup', (e) => {
+      if (st.shieldMode && e.pointerType !== 'mouse') return;
       if (e.button === 2) st.openHeld = false; else st.pointing = false;
       const [u, v] = toUV(e);
       if (u < 0 || u > 1 || v < 0 || v > 1) st.rightIn = false;
@@ -134,6 +142,24 @@ export async function startFakeHands({ canvas, surface, wand, toPlane, onInfo = 
     }),
     on(window, 'blur', () => { keys.clear(); st.openHeld = st.pointing = false; }),
   ];
+
+  // the touch buttons
+  if (buttons) {
+    const { bar, cast, shield } = buttons;
+    bar.classList.remove('hidden');
+    let castDown = 0;
+    offs.push(
+      on(cast, 'pointerdown', (e) => { e.preventDefault(); cast.setPointerCapture(e.pointerId); castDown = performance.now(); st.rightIn = true; st.openHeld = true; cast.classList.add('held'); }),
+      on(cast, 'pointerup', () => {
+        st.openHeld = false; cast.classList.remove('held');
+        if (performance.now() - castDown < 350) st.openUntil = castDown + 350;   // a tap: hold the open hand long enough to count
+      }),
+      on(cast, 'pointercancel', () => { st.openHeld = false; cast.classList.remove('held'); }),
+      on(cast, 'contextmenu', (e) => e.preventDefault()),
+      on(shield, 'click', () => { st.shieldMode = !st.shieldMode; shield.setAttribute('aria-pressed', String(st.shieldMode)); if (st.shieldMode) st.leftShown = true; }),
+    );
+    offs.push(() => bar.classList.add('hidden'));
+  }
 
   const rightPose = () => (st.openHeld || performance.now() < st.openUntil ? 'open' : st.pointing ? 'point' : 'fist');
 

@@ -140,3 +140,14 @@ body { display: flex; flex-direction: column; height: 100dvh; padding: env(safe-
 #overlayText.ready { color: var(--me-glow); text-shadow: 0 0 22px var(--me), 0 3px 0 #000; }
 #overlayText small { display: block; margin-top: 10px; font-size: 15px; font-weight: 600; letter-spacing: 1.5px; text-transform: none; color: var(--muted); text-shadow: 0 1px 2px #000; }
 @keyframes fadein { from { opacity: 0; } }
+
+/* fake-hand touch buttons (?fakehands only) */
+#fakeBar { display: flex; gap: 14px; justify-content: center; padding-bottom: 4px; }
+#fakeBar.hidden { display: none; }
+#fakeBar button { flex: 0 1 150px; min-height: 52px; border-radius: 26px; font: 700 15px/1 'Cinzel', Georgia, serif; letter-spacing: 3px; text-transform: uppercase;
+  color: var(--gold-hi); background: radial-gradient(ellipse at 50% 30%, #2c2140, #120c1c); border: 0; cursor: pointer;
+  box-shadow: 0 0 0 2px #3a2e1c, 0 0 0 4px #d9b26a99, 0 0 0 6px #0a0712, 0 6px 16px #000;
+  touch-action: none; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
+#fakeBar button:active, #fakeBar button.held { transform: scale(.96); color: #fff;
+  box-shadow: 0 0 0 2px #3a2e1c, 0 0 0 4px var(--me), 0 0 0 6px #0a0712, 0 0 26px var(--me); }
+#fakeBar button[aria-pressed="true"] { color: #fff; box-shadow: 0 0 0 2px #3a2e1c, 0 0 0 4px var(--me-glow), 0 0 0 6px #0a0712, 0 0 22px var(--me-glow); }

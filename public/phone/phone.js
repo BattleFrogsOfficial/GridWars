@@ -227,6 +227,7 @@ async function startCamera() {
       surface: pad,
       wand,
       toPlane: (u, v) => canvasToPlane(slot, u, v),     // u,v: position in the mirrored square preview
+      buttons: FAKE ? { bar: $('fakeBar'), cast: $('fakeCast'), shield: $('fakeShield') } : null,
     };
     hands = FAKE ? await (await import('./fakehands.js')).startFakeHands(opts) : await (await import('./hands.js')).startHands(opts);
     setCamMode(true);
