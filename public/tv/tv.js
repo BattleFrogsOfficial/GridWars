@@ -80,7 +80,7 @@ const net = connect({
 
 function onMessage(m) {
   if (m.t === 'state') onState(m);
-  else if (m.t === 'spell') addSpell(m.spell);
+  else if (m.t === 'spell') addSpell(m.spell, true);
   else if (m.t === 'tick') onTick(m);
 }
 
@@ -89,13 +89,15 @@ const split = () => S && (S.phase === 'intro' || S.phase === 'duel');
 
 function clearTrains() { for (const tr of trains.values()) tr.dispose(); trains.clear(); }
 
-function addSpell(sp) {
+// fresh: it came as its own 'spell' message, sent the moment it was cast. Spells first seen inside
+// a state are ones already in the air when this screen (re)connected: drawn, but not counted or fanfared.
+function addSpell(sp, fresh = false) {
   if (trains.has(sp.id)) return;
   // each piece's share of the spell's damage (the server keeps this to itself)
   sp.per = (sp.mana * R.DAMAGE_PER_MANA) / Math.max(1, sp.pieces.length);
   trains.set(sp.id, new SpellTrain(scene, particles, sp));
   lastCast[sp.caster] = Math.max(lastCast[sp.caster], sp.castAt);
-  if (net.serverNow() - sp.castAt < 600) {      // fresh, not a reconnect
+  if (fresh) {
     const st = stats.p[sp.caster];
     st.casts++;
     st.pieces += sp.pieces.length;
