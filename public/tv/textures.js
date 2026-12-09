@@ -179,6 +179,91 @@ export function beard() {
   }))) };
 }
 
+// ---------- noise tileable with separate periods per axis (for stretched patterns) ----------
+function vnoise2(x, y, Px, Py) {
+  const xi = Math.floor(x), yi = Math.floor(y), xf = fade(x - xi), yf = fade(y - yi);
+  const x0 = wrap(xi, Px), x1 = wrap(xi + 1, Px), y0 = wrap(yi, Py), y1 = wrap(yi + 1, Py);
+  const a = hash(x0, y0, 3), b = hash(x1, y0, 3), c = hash(x0, y1, 3), d = hash(x1, y1, 3);
+  return a + (b - a) * xf + (c - a) * yf + (a - b - c + d) * xf * yf;
+}
+function fbm2(x, y, Px, Py, oct = 4) {
+  let v = 0, amp = 0.5, f = 1, norm = 0;
+  for (let i = 0; i < oct; i++) { v += amp * vnoise2(x * f, y * f, Px * f, Py * f); norm += amp; amp *= 0.5; f *= 2; }
+  return v / norm;
+}
+// A tangent-space normal map from a (tileable) height function.
+function normalCanvas(size, hfn, strength) {
+  const H = new Float32Array(size * size);
+  for (let y = 0; y < size; y++) for (let x = 0; x < size; x++) H[y * size + x] = hfn(x / size, y / size);
+  const at = (x, y) => H[wrap(y, size) * size + wrap(x, size)];
+  return paint(size, (u, v) => {
+    const x = Math.round(u * size), y = Math.round(v * size);
+    const dx = (at(x + 1, y) - at(x - 1, y)) * strength, dy = (at(x, y + 1) - at(x, y - 1)) * strength;
+    const l = Math.hypot(dx, dy, 1);
+    return [(-dx / l * 0.5 + 0.5) * 255, (dy / l * 0.5 + 0.5) * 255, (1 / l * 0.5 + 0.5) * 255];
+  });
+}
+
+// Fine detail for the wizards' Blender models (whose UVs are in metres): hanging-cloth wrinkles
+// and a weave, and hair strands. Cheap tiling maps rather than a big unique texture per model.
+export function clothDetail(rx = 2, ry = 2, strength = 0.8) {
+  const base = memo('clothN', () => tex(normalCanvas(256, (u, v) => {
+    const w = Math.abs(fbm2(u * 6, v * 1.5, 6, 1.5 * 2, 4) - 0.5) * 2;      // wrinkles running down the cloth
+    return (1 - w) * 0.8 + 0.12 * fbm2(u * 64, v * 64, 64, 64, 2);
+  }, 30), false));
+  return { normalMap: clone(base, rx, ry), normalScale: new THREE.Vector2(strength, strength) };
+}
+export function hairDetail(rx = 6, ry = 1.5, strength = 1) {
+  const base = memo('hairN', () => tex(normalCanvas(256, (u, v) => fbm2(u * 48, v * 3, 48, 3, 3) * 0.8 + 0.2 * fbm2(u * 12, v * 1, 12, 1, 2), 26), false));
+  return { normalMap: clone(base, rx, ry), normalScale: new THREE.Vector2(strength, strength) };
+}
+
+// ---------- foliage, wood planks, slate and thatch ----------
+export function leaves(rx = 1, ry = 1) {
+  const base = memo('leaves', () => tex(paint(256, (u, v) => {
+    const x = u * 14, y = v * 14, ci = Math.floor(x), cj = Math.floor(y);
+    let d1 = 9, id = 0;
+    for (let j = -1; j <= 1; j++) for (let i = -1; i <= 1; i++) {
+      const gi = ci + i, gj = cj + j, wi = wrap(gi, 14), wj = wrap(gj, 14);
+      const dd = Math.hypot(x - (gi + hash(wi, wj, 1)), y - (gj + hash(wi, wj, 2)));
+      if (dd < d1) { d1 = dd; id = wi * 31 + wj; }
+    }
+    const k = (0.55 + 0.6 * hash(id, 4)) * (1 - 0.5 * smooth(0.25, 0.6, d1));
+    return mix3([28, 70, 22], [96, 160, 44], fbm(u * 6, v * 6, 6, 3)).map((c) => c * k);
+  })));
+  return { map: clone(base, rx, ry) };
+}
+export function planks(rx = 1, ry = 1) {
+  const base = memo('planks', () => tex(paint(128, (u, v) => {
+    const row = Math.floor(u * 6), fu = u * 6 - row;
+    const g = fbm2(u * 6 + row * 3.1, v * 12, 64, 12, 3);
+    const edge = smooth(0.0, 0.08, Math.min(fu, 1 - fu));
+    return mix3([46, 28, 16], [118, 80, 46], g * (0.75 + 0.3 * hash(row, 2))).map((c) => c * (0.5 + 0.5 * edge));
+  })));
+  return { map: clone(base, rx, ry) };
+}
+export function shingles(tint, rx = 1, ry = 1) {
+  const base = memo('shingle' + tint, () => {
+    const col = new THREE.Color(tint);
+    const rgb = [col.r, col.g, col.b].map((k) => Math.pow(k, 1 / 2.2) * 255);
+    return tex(paint(256, (u, v) => {
+      const row = Math.floor(v * 10), off = row % 2 ? 0.5 : 0, cu = u * 6 + off, col = Math.floor(cu);
+      const fv = v * 10 - row, fu = cu - col;
+      const e = smooth(0.0, 0.1, Math.min(fu, 1 - fu)) * smooth(0.0, 0.25, 1 - fv);
+      const k = (0.6 + 0.4 * hash(wrap(col, 6), row, 5)) * (0.75 + 0.35 * fbm(u * 16, v * 16, 16, 3)) * (0.45 + 0.55 * e) * (0.75 + 0.25 * fv);
+      return rgb.map((c) => c * k);
+    }));
+  });
+  return { map: clone(base, rx, ry) };
+}
+export function thatch(rx = 1, ry = 1) {
+  const base = memo('thatch', () => tex(paint(128, (u, v) => {
+    const s = fbm2(u * 40, v * 3, 40, 3, 3), row = (v * 6) % 1;
+    return mix3([92, 70, 34], [196, 160, 92], s).map((c) => c * (0.6 + 0.4 * smooth(0, 0.3, 1 - row)));
+  })));
+  return { map: clone(base, rx, ry) };
+}
+
 // ---------- moon and galaxy (sprites) ----------
 export function moonTexture() {
   return memo('moon', () => tex(paint(256, (u, v) => {
@@ -236,7 +321,8 @@ void main() {
 
 export function skyTexture(renderer, low = false) {
   const [w, h] = low ? [1024, 512] : [2048, 1024];
-  const rt = new THREE.WebGLRenderTarget(w, h, { generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter });
+  // RepeatWrapping across: the TV makes the clouds flow, across the seam too
+  const rt = new THREE.WebGLRenderTarget(w, h, { generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter, wrapS: THREE.RepeatWrapping });
   const quad = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), new THREE.ShaderMaterial({
     uniforms: { seed: { value: 0.37 } },
     vertexShader: 'varying vec2 vUv; void main(){ vUv = uv; gl_Position = vec4(position.xy, 0.0, 1.0); }',

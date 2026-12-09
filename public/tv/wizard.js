@@ -1,9 +1,13 @@
-// Procedural sorcerer. Stands still on the pedestal; the (larger) hitbox lives in rules.js.
+// The sorcerer: a Blender model (public/tv/models/wizard.glb, built by tools/blender/build_models.py)
+// after old fantasy paintings — heavy folded robe, mantle, long beard, crumpled hat, gnarled staff.
+// It stays light for the Pi: soft shadows are baked into vertex colours and the fine wrinkles and
+// beard strands come from small tiling detail maps. The (larger) hitbox lives in rules.js.
 
 import * as THREE from 'three';
-import { BODY, PLAYER_COLORS, RULES as R } from '/shared/rules.js';
-import { fabric, beard as beardTex, bark } from './textures.js';
+import { PLAYER_COLORS, RULES as R } from '/shared/rules.js';
+import { clothDetail, hairDetail, bark } from './textures.js';
 import { glowTexture } from './scene.js';
+import { model, applyMaterials } from './models.js';
 
 const HIT_RED = new THREE.Color(1, 0.15, 0.1);
 const ORB_GLOW = glowTexture(64);
@@ -14,109 +18,49 @@ export class Wizard {
     const c = PLAYER_COLORS[slot];
     const color = new THREE.Color(c.hex);
     this.color = color;
-    const dark = color.clone().multiplyScalar(0.45);
 
     this.root = new THREE.Group();          // world position (x on pedestal), facing
-    this.body = new THREE.Group();          // animated (bob, lean, flinch)
-    this.root.add(this.body);
     this.root.position.z = slot === 0 ? R.PLAYER_Z : -R.PLAYER_Z;
     this.root.rotation.y = slot === 0 ? Math.PI : 0;   // model faces +Z by default
 
+    // Deep, painterly robes in the player's colour (like the red and blue wizards of old book
+    // covers), a darker mantle, white hair, a rope belt.
     this.mats = [];
-    const mat = (opts) => { const m = new THREE.MeshStandardMaterial({ roughness: 0.8, ...opts }); this.mats.push(m); return m; };
-    // Deep, saturated robes in the player's colour with golden stars; gold trim.
-    const robeMat = mat({ ...fabric(c.css, 3, 2) });
-    const trimMat = mat({ color: 0xffc95a, emissive: 0x6a3a00, emissiveIntensity: 0.6, metalness: 0.5, roughness: 0.4 });
-    const skinMat = mat({ color: 0xe8b896, roughness: 0.6 });
-    const beardMat = mat({ ...beardTex() });
-    const hatMat = mat({ ...fabric(c.css, 2, 2), color: 0xb0b0c0 });
-
-    const B = BODY;
-    // Robe (lathe of the hitbox trapezoid, slightly flared hem)
-    const prof = [
-      new THREE.Vector2(0, 0), new THREE.Vector2(B.robeHalfBottom, 0), new THREE.Vector2(B.robeHalfBottom * 0.92, 0.25),
-      new THREE.Vector2(B.robeHalfTop * 1.05, B.robeTop - 0.1), new THREE.Vector2(B.robeHalfTop * 0.6, B.robeTop + 0.05), new THREE.Vector2(0, B.robeTop + 0.05),
-    ];
-    const robe = new THREE.Mesh(new THREE.LatheGeometry(prof, 32), robeMat);
-    this.body.add(robe);
-    const hem = new THREE.Mesh(new THREE.TorusGeometry(B.robeHalfBottom * 0.97, 0.035, 8, 40), trimMat);
-    hem.rotation.x = Math.PI / 2; hem.position.y = 0.04;
-    this.body.add(hem);
-    const belt = new THREE.Mesh(new THREE.TorusGeometry(0.31, 0.04, 8, 32), trimMat);
-    belt.rotation.x = Math.PI / 2; belt.position.y = 0.85;
-    this.body.add(belt);
-
-    // Head
-    const head = new THREE.Mesh(new THREE.SphereGeometry(B.headR, 20, 16), skinMat);
-    head.position.y = B.headY;
-    this.body.add(head);
-    const beard = new THREE.Mesh(new THREE.ConeGeometry(0.21, 0.62, 16), beardMat);
-    beard.rotation.x = Math.PI;
-    beard.position.set(0, B.headY - 0.32, 0.15);
-    this.body.add(beard);
-    const eyeMat = new THREE.MeshBasicMaterial({ color: c.glow });
-    for (const sx of [-0.09, 0.09]) {
-      const e = new THREE.Mesh(new THREE.SphereGeometry(0.035, 6, 6), eyeMat);
-      e.position.set(sx, B.headY + 0.04, B.headR * 0.9);
-      this.body.add(e);
-    }
-
-    // Hat with a bent tip
-    this.hat = new THREE.Group();
-    this.hat.position.y = B.hatBase;
-    const brim = new THREE.Mesh(new THREE.CylinderGeometry(0.56, 0.56, 0.04, 32), hatMat);
-    this.hat.add(brim);
-    const cone1 = new THREE.Mesh(new THREE.CylinderGeometry(0.17, B.hatHalf, 0.42, 24), hatMat);
-    cone1.position.y = 0.21;
-    this.hat.add(cone1);
-    const tip = new THREE.Mesh(new THREE.ConeGeometry(0.17, 0.42, 24), hatMat);
-    tip.position.set(0, 0.55, -0.06);
-    tip.rotation.x = -0.45;
-    this.hat.add(tip);
-    const band = new THREE.Mesh(new THREE.CylinderGeometry(B.hatHalf * 0.93, B.hatHalf * 0.97, 0.07, 24), trimMat);
-    band.position.y = 0.06;
-    this.hat.add(band);
-    this.body.add(this.hat);
-
-    // Arms: shoulder pivots so we can pose them
-    const sleeveGeo = new THREE.CylinderGeometry(0.07, 0.14, 0.62, 14);
-    sleeveGeo.translate(0, -0.31, 0);
-    const handGeo = new THREE.SphereGeometry(0.07, 12, 10);
-    const makeArm = (side) => {
-      const pivot = new THREE.Group();
-      pivot.position.set(side * 0.26, 1.33, 0);
-      const sleeve = new THREE.Mesh(sleeveGeo, robeMat);
-      pivot.add(sleeve);
-      const hand = new THREE.Mesh(handGeo, skinMat);
-      hand.position.y = -0.66;
-      pivot.add(hand);
-      this.body.add(pivot);
-      return { pivot, hand };
+    const lam = (opts) => { const m = new THREE.MeshLambertMaterial({ vertexColors: true, ...opts }); this.mats.push(m); return m; };
+    const robe = color.clone().multiplyScalar(0.42);
+    const M = {
+      Robe: lam({ color: robe, ...clothDetail(1.6, 1.2, 0.35) }),
+      Mantle: lam({ color: robe.clone().multiplyScalar(0.7), ...clothDetail(2, 1.6, 0.35) }),
+      Hat: lam({ color: robe.clone().multiplyScalar(0.9), ...clothDetail(2.4, 2.4, 0.3) }),
+      Trim: lam({ color: 0xc89a5a }),
+      Skin: lam({ color: 0xe0a88a }),
+      Hair: lam({ color: 0xece6dc, emissive: 0x2c2a26, ...hairDetail(5, 1.2, 0.55) }),
+      Wood: lam({ ...bark(2, 0.6), color: new THREE.Color(2.2, 1.9, 1.6) }),
+      Eye: new THREE.MeshBasicMaterial({ color: 0x1c1418 }),
+      Dark: new THREE.MeshBasicMaterial({ color: 0x0b0710 }),
     };
-    // Facing +Z, the character's right hand is at -X.
-    this.armR = makeArm(-1);
-    this.armL = makeArm(1);
+    this.extraMats = [M.Eye, M.Dark];
+    const fig = applyMaterials(model('wizard').clone(true), (name, vc) => {
+      const m = M[name] || M.Robe;
+      if (!vc && m.vertexColors) { m.vertexColors = false; }
+      return m;
+    });
+    this.root.add(fig);
+    const node = (n) => { const o = fig.getObjectByName(n); if (!o) throw new Error(`wizard.glb: no ${n}`); return o; };
+    this.body = node('Body');               // animated (bob, lean, flinch)
+    this.hat = node('Hat');
+    this.armR = { pivot: node('ArmR') };
+    this.armL = { pivot: node('ArmL') };
+    this.staff = node('Staff');
+    const orbAt = node('Orb');
 
-    // Staff in the right hand
-    this.staff = new THREE.Group();
-    this.staff.position.y = -0.66;
-    const shaft = new THREE.Mesh(new THREE.CylinderGeometry(0.03, 0.045, 2.0, 10), mat({ ...bark(1, 3) }));
-    shaft.position.y = 0.25;
-    this.staff.add(shaft);
-    const claw = new THREE.Mesh(new THREE.TorusGeometry(0.11, 0.025, 5, 10, Math.PI * 1.5), mat({ color: 0x8a6a3a, metalness: 0.4 }));
-    claw.position.y = 1.28;
-    claw.rotation.z = Math.PI * 0.75;
-    this.staff.add(claw);
     this.orbMat = new THREE.MeshBasicMaterial({ color: c.glow });
     this.orb = new THREE.Mesh(new THREE.SphereGeometry(0.1, 12, 10), this.orbMat);
-    this.orb.position.y = 1.3;
-    this.staff.add(this.orb);
+    orbAt.add(this.orb);
     // glow sprite rather than a point light (cheaper on the Pi)
     this.orbGlow = new THREE.Sprite(new THREE.SpriteMaterial({ map: ORB_GLOW, color: c.hex, transparent: true, opacity: 0.6, depthWrite: false, blending: THREE.AdditiveBlending }));
-    this.orbGlow.position.y = 1.3;
     this.orbGlow.scale.setScalar(0.7);
-    this.staff.add(this.orbGlow);
-    this.armR.pivot.add(this.staff);
+    orbAt.add(this.orbGlow);
 
     this.state = 'idle';
     this.stateT = 0;
@@ -134,7 +78,7 @@ export class Wizard {
   setGhost(on) {
     if (this.ghost === on) return;
     this.ghost = on;
-    for (const m of [...this.mats, this.orbMat]) {
+    for (const m of [...this.mats, ...this.extraMats, this.orbMat]) {
       m.transparent = true;            // fixed, so toggling never needs a shader rebuild
       m.opacity = on ? 0.35 : 1;
       m.depthWrite = !on;

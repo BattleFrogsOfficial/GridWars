@@ -7,6 +7,7 @@ import { connect } from '/shared/net.js';
 import { RULES as R, PLAYER_COLORS, PIECE, mirrorFor, laneDir, playerZ } from '/shared/rules.js';
 import { buildArena, Particles } from './scene.js';
 import { Wizard } from './wizard.js';
+import { loadModels } from './models.js';
 import { SpellTrain, ShieldDisc, hitboxFrame } from './spell.js';
 
 const $ = (id) => document.getElementById(id);
@@ -20,6 +21,7 @@ renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, LOW ? 0.75 : 1.5))
 renderer.toneMapping = THREE.NoToneMapping;     // keep the saturated, painted colours
 const scene = new THREE.Scene();
 
+await loadModels();                   // the Blender-made models (public/tv/models)
 const arena = buildArena(scene, renderer, { low: LOW });
 const particles = new Particles(scene, LOW ? 4000 : 9000);
 const wizards = [new Wizard(0), new Wizard(1)];
@@ -299,7 +301,7 @@ function frame() {
   for (const s of shields) s.update(t, dt);
   arena.pedestals.forEach((p, i) => p.update(t, S?.phase === 'duel' && now - lastCast[i] < 1500));
   for (const w of wizards) w.update(t, dt);
-  arena.update(t);
+  arena.update(t, renderer.domElement.height);
   particles.update(dt, renderer.domElement.height);
 
   if (split()) {
