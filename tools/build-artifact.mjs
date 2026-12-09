@@ -43,7 +43,9 @@ copyDir('tv/world', (n) => /\.(webp|json)$/.test(n));
 write('tv/tv.js', must(relImports(read('public/tv/tv.js')), "fetch('/api/join')", "fetch('join.json')"));
 write('tv/tv.css', must(must(read('public/tv/tv.css'), ' cursor: none;', ''), "src: url('fonts/Cinzel.ttf') format('truetype');", "src: local('Cinzel');"));
 write('phone/phone.js', relImports(read('public/phone/phone.js')));
-write('phone/phone.css', read('public/phone/phone.css'));
+write('phone/phone.css', must(read('public/phone/phone.css'), "src: url('/tv/fonts/Cinzel.ttf') format('truetype');", "src: local('Cinzel');"));
+for (const f of ['sfx.js', 'title3d.js']) write(`phone/${f}`, relImports(read(`public/phone/${f}`)));
+write('shared/audio.js', read('public/shared/audio.js'));
 // Fake hands drive the real tracker; the camera module (hands.js, MediaPipe) is not shipped.
 for (const f of ['tracker.js', 'handpose.js', 'fakehands.js']) write(`phone/${f}`, read(`public/phone/${f}`));
 for (const f of ['three.module.js', 'three.core.js']) write(`vendor/three/${f}`, read(`node_modules/three/build/${f}`));
@@ -61,6 +63,7 @@ write('tv.html', tv);
 
 let phone = read('public/phone/index.html');
 phone = must(phone, 'href="/phone/phone.css"', 'href="phone/phone.css"');
+phone = must(phone, '"/vendor/three/three.module.js"', `"${THREE_URL}"`);
 phone = must(phone, 'src="/phone/phone.js"', 'src="phone/phone.js"');
 phone = must(phone, '</title>', `</title>\n  ${SEARCH}`);
 write('phone.html', phone);

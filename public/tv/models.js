@@ -10,16 +10,18 @@ export const MODEL_NAMES = ['wizard', 'tower', 'title'];
 
 let models = null;
 
-// Load every model once (top-level await in tv.js). Each entry is the glTF's scene graph.
-export async function loadModels(base = new URL('./models/', import.meta.url)) {
-  if (models) return models;
-  const list = await Promise.all(MODEL_NAMES.map((n) => loadGLB(new URL(`${n}.glb`, base).href)));
-  models = Object.fromEntries(MODEL_NAMES.map((n, i) => [n, list[i].scene]));
+// Load the models once (top-level await in tv.js; the phones load only the title). Each entry is
+// the glTF's scene graph.
+export async function loadModels(names = MODEL_NAMES, base = new URL('./models/', import.meta.url)) {
+  models ||= {};
+  const todo = names.filter((n) => !models[n]);
+  const list = await Promise.all(todo.map((n) => loadGLB(new URL(`${n}.glb`, base).href)));
+  todo.forEach((n, i) => { models[n] = list[i].scene; });
   return models;
 }
 
 export function model(name) {
-  if (!models) throw new Error('loadModels() first');
+  if (!models?.[name]) throw new Error(`loadModels() first (${name})`);
   return models[name];
 }
 

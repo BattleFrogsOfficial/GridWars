@@ -141,12 +141,13 @@ export class Title {
   }
 
   // yCentre: where the words sit (0 = middle of the screen); fit: the aspect below which they shrink
-  update(t, aspect, { yCentre = 1.45, fit = 1.55 } = {}) {
+  // (y: the words' height on screen in world units at their distance, overriding yCentre)
+  update(t, aspect, { yCentre = 1.45, fit = 1.55, y = null } = {}) {
     this.camera.aspect = aspect;
     this.camera.updateProjectionMatrix();
     const s = Math.min(1, aspect / fit);
     this.group.scale.setScalar(s);
-    this.group.position.y = yCentre * s + Math.sin(t * 0.5) * 0.06;
+    this.group.position.y = (y ?? yCentre * s) + Math.sin(t * 0.5) * 0.06;
     for (const m of this.letters) {
       const [a, b, c, d] = m.userData.ph, [f1, f2, f3] = m.userData.sp, h = m.userData.home;
       // offsets stay well inside the letter spacing

@@ -3,58 +3,52 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
-  <meta name="theme-color" content="#120a22">
+  <meta name="theme-color" content="#07040e">
   <meta name="apple-mobile-web-app-capable" content="yes">
-  <title>Inkcast · Wand</title>
+  <title>The Sorcerer's Duel · Wand</title>
   <link rel="stylesheet" href="/phone/phone.css">
+  <script type="importmap">{ "imports": { "three": "/vendor/three/three.module.js" } }</script>
 </head>
 <body>
-  <header id="top">
-    <div class="who"><span id="myDot" class="dot"></span><span id="myName">…</span></div>
-    <div class="bars">
-      <div class="bar hp" title="Health"><i id="hpFill"></i><b id="hpText">60</b></div>
-    </div>
-    <div id="conn" class="conn off" title="Connection"></div>
-  </header>
+  <div id="fog" aria-hidden="true"><i></i><i></i></div>
+  <div id="conn" class="conn off" aria-label="Connection"></div>
 
-  <section id="lobby" class="panel">
-    <h1>Inkcast</h1>
-    <p class="sub">Draw spells in the air. Hold up your shield hand. Outlast your rival.</p>
-    <label for="nameInput">Your sorcerer name</label>
-    <input id="nameInput" maxlength="16" autocomplete="off" spellcheck="false" placeholder="Sorcerer">
-    <button id="readyBtn" class="big">I'm ready</button>
-    <p id="lobbyInfo" class="sub"></p>
+  <!-- title screen: the floating 3D title, your name, and the ready sigil -->
+  <section id="lobby">
+    <canvas id="titleCanvas" aria-hidden="true"></canvas>
+    <h1 id="titleText">The Sorcerer's Duel</h1>
+    <div class="lobbyBody">
+      <input id="nameInput" maxlength="16" autocomplete="off" spellcheck="false" placeholder="Your name" aria-label="Your sorcerer name">
+      <button id="readyBtn" class="sigil" aria-label="Ready"><span class="ring"></span><b id="readyText">Ready</b></button>
+      <p id="lobbyInfo"></p>
+      <a id="camSetup" class="hidden" href="/">Enable camera</a>
+    </div>
   </section>
 
+  <!-- the duel: HP and Mana on top, the camera with your hands below -->
   <section id="play" class="hidden">
-    <div id="phaseLine"><span id="phaseText"></span><span id="phaseSub"></span></div>
+    <header id="top">
+      <div id="nameplate"><span class="gem"></span><span id="myName">…</span><span class="gem"></span></div>
+      <div id="hpBar" class="bar" role="meter" aria-label="Health" aria-valuemin="0" aria-valuemax="60">
+        <div class="track"><i id="hpLag"></i><i id="hpFill"></i><i class="sheen"></i></div>
+        <b id="hpText">60</b>
+      </div>
+      <div id="manaBar" class="bar" role="meter" aria-label="Mana" aria-valuemin="0" aria-valuemax="100">
+        <div class="track"><i id="manaFill"></i><i id="manaBound"></i><i class="sheen"></i></div>
+        <b>Mana</b>
+      </div>
+    </header>
     <div id="stage">
-      <div id="canvasWrap">
+      <div id="frame">
         <video id="cam" playsinline muted class="hidden"></video>
         <canvas id="fakeCam" class="hidden"></canvas>
+        <div id="tint"></div>
         <canvas id="pad"></canvas>
-        <div id="overlay" class="hidden"><div id="overlayText"></div></div>
-      </div>
-      <div id="inkMeter" title="Ink">
-        <div id="inkTube"><i id="inkFill"></i><i id="inkPending"></i></div>
-        <b id="inkText">100</b>
-        <small>INK</small>
-      </div>
-    </div>
-    <div id="hands" class="hidden">
-      <span id="handR" class="chip lost">Right hand: not seen</span>
-      <span id="handL" class="chip lost">Left hand: not seen</span>
-      <span id="camInfo" class="caminfo"></span>
-    </div>
-    <p id="hint" class="hint"></p>
-    <div id="controls">
-      <div id="duelCtl" class="ctl">
-        <button id="camBtn" class="hidden">Use camera</button>
-        <button id="clearBtn">Clear</button>
-        <button id="castBtn" class="primary">Cast!</button>
-      </div>
-      <div id="endCtl" class="ctl hidden">
-        <button id="rematchBtn" class="primary">Rematch</button>
+        <span class="corner tl"></span><span class="corner tr"></span><span class="corner bl"></span><span class="corner br"></span>
+        <div id="overlay" class="hidden">
+          <div id="overlayText"></div>
+          <button id="rematchBtn" class="sigil small hidden" aria-label="Rematch"><span class="ring"></span><b>Again</b></button>
+        </div>
       </div>
     </div>
   </section>

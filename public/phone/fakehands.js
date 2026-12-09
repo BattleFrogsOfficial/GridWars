@@ -172,10 +172,7 @@ export async function startFakeHands({ canvas, surface, wand, toPlane, onInfo = 
       ctx.stroke();
       ctx.lineWidth = w * SIZE * 0.1;
       for (const [a, b] of BONES) { ctx.beginPath(); ctx.moveTo(...P[a]); ctx.lineTo(...P[b]); ctx.stroke(); }
-      ctx.fillStyle = '#ffffffcc';
-      ctx.font = `${Math.round(w * 0.04)}px system-ui, sans-serif`;
-      ctx.textAlign = 'center';
-      ctx.fillText(hand.right ? `right · ${hand.pose}` : 'left', P[0][0], Math.min(h - 4, P[0][1] + w * 0.06));
+
     }
   }
 

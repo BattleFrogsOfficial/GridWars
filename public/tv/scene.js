@@ -119,7 +119,9 @@ async function loadWorld(low) {
   const loader = new THREE.TextureLoader();
   const spots = new Map();
   await Promise.all(Object.entries(meta.views).map(async ([name, v]) => {
-    const tex = await loader.loadAsync(new URL(`${name}${low ? '-low' : ''}.webp`, WORLD_URL).href);
+    let tex;
+    try { tex = await loader.loadAsync(new URL(`${name}${low ? '-low' : ''}.webp`, WORLD_URL).href); }
+    catch { console.warn(`world: no panorama for ${name}, skipped`); return; }     // the sky dome shows there instead
     tex.colorSpace = THREE.SRGBColorSpace;
     tex.generateMipmaps = false;                 // shown at about one texel per pixel
     tex.minFilter = THREE.LinearFilter;

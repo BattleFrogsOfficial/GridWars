@@ -73,11 +73,15 @@ export function createTracker({ wand, toPlane }) {
       shX.reset(); shY.reset();
     }
 
+    // the hands themselves, in preview coordinates, for the phone to draw over the camera
+    const sk = (h) => h && h.lm.map((q) => frameToPreview(q.x, q.y, frameW, frameH));
+    wand.setSkeleton?.({ right: sk(right), left: sk(left), pose: right ? pose.value : null });
+
     const seenR = rightMissing < LOST_AFTER;
     report(seenR ? { point: 'drawing', open: 'casting', other: 'pen up' }[pose.value] : null, leftMissing < LOST_AFTER);
   }
 
-  function stop() { wand.penUp(); wand.setCursor(null); }
+  function stop() { wand.penUp(); wand.setCursor(null); wand.setSkeleton?.(null); }
 
   return { process, stop };
 }
