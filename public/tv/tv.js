@@ -180,7 +180,12 @@ function enterPhase(s) {
       clearTrains();
       for (const sh of shields) sh.set(null);
       // portraits for the results card, taken before the final spell
+      // (the casting sigils and light columns would stand in front of the faces: hide them for the pictures)
+      const fxParts = castFx.slots.flatMap((sl) => [sl.front, sl.floor, sl.column]);
+      const fxWas = fxParts.map((o) => o.visible);
+      fxParts.forEach((o) => (o.visible = false));
       const pics = wizards.map((w) => portrait(renderer, scene, arena, w));
+      fxParts.forEach((o, k) => (o.visible = fxWas[k]));
       const card = () => { if (S?.phase !== 'gameover') return; showResults({ winner: s.winner, names: [name(0), name(1)], hp: S.players.map((p) => p?.hp ?? 0), pics, stats }); sfx.fanfare(); };
       if (s.winner === -1) {
         for (const w of wizards) w.setState('ko');

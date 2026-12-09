@@ -60,15 +60,16 @@ export class SpellTrain {
 
     // How crowded each piece's neighbourhood is: a glow is ~0.6 units across and pieces sit 0.06
     // apart, so a densely scribbled drawing piles hundreds of additive glows on one spot and burns
-    // out to white. Dim crowded pieces; a plain line (about a dozen neighbours) keeps full glow.
-    const CELL = 0.2, cells = new Map(), key = (cx, cy) => cx * 4096 + cy;
+    // out to white. Dim crowded pieces; a plain line (a couple of dozen neighbours) keeps full glow, and crowded
+    // pieces also glow in the player's colour rather than white-hot.
+    const CELL = 0.35, cells = new Map(), key = (cx, cy) => cx * 4096 + cy;
     for (const [x, y] of spell.pieces) { const k = key(Math.floor(x / CELL), Math.floor(y / CELL)); cells.set(k, (cells.get(k) || 0) + 1); }
     this.dim = new Float32Array(n);
     spell.pieces.forEach(([x, y], i) => {
       const cx = Math.floor(x / CELL), cy = Math.floor(y / CELL);
       let c = 0;
       for (let a = -1; a <= 1; a++) for (let b = -1; b <= 1; b++) c += cells.get(key(cx + a, cy + b)) || 0;
-      this.dim[i] = Math.pow(Math.min(1, 14 / c), 0.65);
+      this.dim[i] = Math.min(1, 20 / c);     // so a patch adds up to about what a plain line does
     });
 
     // a white-hot bead at the heart of each piece
@@ -176,7 +177,7 @@ export class SpellTrain {
           }
         }
         size[j] = sz;
-        const c = k === 0 ? this.hot : this.color, a = (k === 0 ? 0.75 : 0.6 * (1 - k / TAIL)) * this.dim[i];
+        const c = k === 0 ? (this.dim[i] < 0.6 ? this.glow : this.hot) : this.color, a = (k === 0 ? 0.75 : 0.6 * (1 - k / TAIL)) * this.dim[i];
         col[j * 3] = c.r * a; col[j * 3 + 1] = c.g * a; col[j * 3 + 2] = c.b * a;
       }
     }
