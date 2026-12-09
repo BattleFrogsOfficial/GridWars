@@ -182,7 +182,7 @@ function setMeter(el, value, max) {
 
 function updateHud() {
   if (!S) return;
-  const showHud = S.phase !== 'lobby';
+  const showHud = !!S && S.phase !== 'lobby';
   $('hud').classList.toggle('hidden', !showHud);
   document.body.classList.toggle('split', !!split());
   S.players.forEach((p, i) => {
@@ -286,11 +286,12 @@ function directFull(c, t) {
     c.wantLook.set(Math.sin(t * 0.3) * 1.2, 2.0, z);
     return 1.6;
   }
-  // lobby: high over the lake, turning slowly all the way round
-  const a = t * 0.09;
+  // lobby: high over the lake, gazing out at the horizon and turning slowly all the way round,
+  // so the title hangs in the night sky over the mountains
+  const a = t * 0.06;
   c.view = 'lobby';
   c.wantPos.set(0, 7, 0);
-  c.wantLook.set(Math.sin(a) * 10, 7 - 2.7, -Math.cos(a) * 10);
+  c.wantLook.set(Math.sin(a) * 10, 7 - 0.35, -Math.cos(a) * 10);
   return 1;
 }
 
