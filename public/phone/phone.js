@@ -215,7 +215,20 @@ const FAKE = new URLSearchParams(location.search).has('fakehands');
 const canUseCamera = FAKE || (!!(navigator.mediaDevices?.getUserMedia) && window.isSecureContext && window.self === window.top);
 // On plain HTTP the camera is blocked; if the game box offers HTTPS, offer its setup page.
 if (!FAKE && !canUseCamera && !window.isSecureContext && window.self === window.top) {
-  fetch('/api/info').then((r) => r.json()).then((info) => { if (info.https) $('camSetup').classList.remove('hidden'); }).catch(() => {});
+  fetch('/api/info').then((r) => r.json()).then((info) => {
+    if (info.https) { $('camSetup').classList.remove('hidden'); camNote('Camera is off on this address (it needs the secure https page).'); }
+    else camNote('Camera is off: the game computer has no HTTPS certificate yet. Run tools/make-certs.sh there and restart the game.');
+  }).catch(() => {});
+} else if (!FAKE && !canUseCamera && window.self === window.top) {
+  camNote('Camera is off: this browser does not allow camera access here. Try Safari (iPhone) or Chrome (Android).');
+}
+// Says why the camera isn't in use (instead of quietly falling back to touch controls).
+function camNote(text, toast = false) {
+  const el = $('camNote');
+  el.textContent = text;
+  el.classList.remove('hidden');
+  el.classList.toggle('toast', toast);
+  if (toast) { clearTimeout(camNote.t); camNote.t = setTimeout(() => el.classList.add('hidden'), 9000); }
 }
 async function startCamera() {
   if (camTried || !canUseCamera) return;
@@ -233,6 +246,11 @@ async function startCamera() {
     setCamMode(true);
   } catch (err) {
     console.warn('camera unavailable, touch controls instead', err);
+    const why = err?.name === 'NotAllowedError' ? 'camera permission was refused (allow it in the browser settings, then reload)'
+      : err?.name === 'NotFoundError' ? 'no camera was found'
+      : err?.name === 'NotReadableError' ? 'the camera is in use by another app'
+      : `the hand tracker didn't start (${err?.name || 'error'}: ${String(err?.message || err).slice(0, 80)})`;
+    camNote(`Camera off: ${why}. Using touch controls.`, true);
     setCamMode(false);
   }
 }
