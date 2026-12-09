@@ -23,7 +23,7 @@ function must(text, from, to) {
 }
 const relImports = (t) => t.replaceAll("from '/shared/", "from '../shared/");
 
-for (const f of ['scene.js', 'wizard.js', 'spell.js', 'textures.js', 'title.js', 'glb.js']) write(`tv/${f}`, relImports(read(`public/tv/${f}`)));
+for (const f of ['scene.js', 'wizard.js', 'spell.js', 'textures.js', 'title.js', 'glb.js', 'director.js']) write(`tv/${f}`, relImports(read(`public/tv/${f}`)));
 write('tv/models.js', must(relImports(read('public/tv/models.js')), '`${n}.glb`', '`${n}.json`'));
 // The Blender-made models and the pre-rendered world (binary files, copied as they are)
 const copyDir = (dir, keep) => {

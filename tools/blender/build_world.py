@@ -17,6 +17,7 @@
 
 import bpy, bmesh, json, math, os, random, runpy, sys
 from mathutils import Euler, Vector, noise
+from mathutils.bvhtree import BVHTree
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.abspath(os.path.join(HERE, '..', '..'))
@@ -98,6 +99,23 @@ def height(x, y):
     return h
 
 
+GROUND = []          # BVH trees of the built terrain and mountains
+
+
+def ground(x, y, r=0.0):
+    """Height of the built surface under (x, y); with r, the lowest point within r (for trunks on slopes)."""
+    pts = [(x, y)] + ([(x + r, y), (x - r, y), (x, y + r), (x, y - r)] if r else [])
+    out = []
+    for px, py in pts:
+        best = -1e9
+        for t in GROUND:
+            hit = t.ray_cast(Vector((px, py, 2000)), Vector((0, 0, -1)))
+            if hit[0] is not None:
+                best = max(best, hit[0].z)
+        out.append(best if best > -1e8 else height(px, py))
+    return min(out)
+
+
 def add_pad(x, y, r):
     PADS.append((x, y, r, max(WATER + 2.5, base_height(x, y))))
 
@@ -146,6 +164,7 @@ def mountain(cx, cy, peak_h, seed, size=420):
     o = bpy.data.objects.new('Mountain', me)
     bpy.context.scene.collection.objects.link(o)
     o.data.materials.append(MAT['Mountain'])
+    return o
 
 
 def shoreline():
@@ -251,13 +270,13 @@ def make_materials():
         patch = noise_tex(nt, p, 0.04, 4)
         fine = noise_tex(nt, p, 1.8, 8, 0.65)
         grass = ramp(nt, N(nt, 'ShaderNodeMath', _operation='ADD', **{'0': patch, '1': N(nt, 'ShaderNodeMath', _operation='MULTIPLY', **{'0': fine, '1': 0.35}).outputs[0]}).outputs[0],
-                     [(0.35, (0.012, 0.045, 0.02)), (0.62, (0.03, 0.11, 0.03)), (0.85, (0.07, 0.15, 0.025))])
+                     [(0.35, (0.006, 0.02, 0.016)), (0.62, (0.014, 0.05, 0.03)), (0.85, (0.035, 0.075, 0.03))])
         cols = N(nt, 'ShaderNodeVectorMath', _operation='MULTIPLY', **{'0': p, '1': (0.7, 0.7, 0.22)}).outputs[0]
         strata = N(nt, 'ShaderNodeTexVoronoi', Vector=cols, Scale=1.0, Randomness=0.9, _feature='DISTANCE_TO_EDGE').outputs['Distance']
-        strata = ramp(nt, strata, [(0.0, (0, 0, 0)), (0.06, (0.6, 0.6, 0.6)), (0.3, (1, 1, 1))])
+        strata = ramp(nt, strata, [(0.0, (0.45, 0.45, 0.45)), (0.05, (0.8, 0.8, 0.8)), (0.3, (1, 1, 1))])
         rockn = noise_tex(nt, p, 0.9, 8)
         rock = ramp(nt, N(nt, 'ShaderNodeMix', _data_type='FLOAT', Factor=0.5, A=strata, B=rockn).outputs['Result'],
-                    [(0.25, (0.03, 0.032, 0.042)), (0.6, (0.1, 0.1, 0.115)), (0.9, (0.19, 0.18, 0.18))])
+                    [(0.25, (0.012, 0.013, 0.02)), (0.6, (0.035, 0.035, 0.048)), (0.9, (0.07, 0.065, 0.075))])
         moss = ramp(nt, noise_tex(nt, p, 0.35, 3), [(0.5, (0, 0, 0)), (0.65, (1, 1, 1))])
         steep = ramp(nt, nz, [(0.55, (1, 1, 1)), (0.8, (0, 0, 0))])
         rock_mossy = N(nt, 'ShaderNodeMix', _data_type='RGBA', Factor=N(nt, 'ShaderNodeMath', _operation='MULTIPLY', **{'0': moss, '1': 0.6}).outputs[0], A=rock, B=(0.02, 0.05, 0.02, 1)).outputs['Result']
@@ -276,17 +295,17 @@ def make_materials():
         snow_h = ramp(nt, N(nt, 'ShaderNodeMath', _operation='DIVIDE', **{'0': zz, '1': 260}).outputs[0], [(0.38, (0, 0, 0)), (0.46, (1, 1, 1))])
         flat = ramp(nt, nz, [(0.45, (0, 0, 0)), (0.7, (1, 1, 1))])
         snow = N(nt, 'ShaderNodeMath', _operation='MULTIPLY', **{'0': snow_h, '1': flat}).outputs[0]
-        rock = ramp(nt, noise_tex(nt, p, 0.08, 8), [(0.3, (0.025, 0.03, 0.045)), (0.75, (0.09, 0.095, 0.12))])
+        rock = ramp(nt, noise_tex(nt, p, 0.08, 8), [(0.3, (0.012, 0.014, 0.025)), (0.75, (0.045, 0.05, 0.07))])
         low = ramp(nt, N(nt, 'ShaderNodeMath', _operation='DIVIDE', **{'0': zz, '1': 260}).outputs[0], [(0.02, (0.02, 0.05, 0.025)), (0.12, (1, 1, 1))])
         rockc = N(nt, 'ShaderNodeMix', _data_type='RGBA', _blend_type='MULTIPLY', Factor=1.0, A=rock, B=low).outputs['Result']
-        col = N(nt, 'ShaderNodeMix', _data_type='RGBA', Factor=snow, A=rockc, B=(0.75, 0.8, 0.95, 1)).outputs['Result']
+        col = N(nt, 'ShaderNodeMix', _data_type='RGBA', Factor=snow, A=rockc, B=(0.32, 0.36, 0.5, 1)).outputs['Result']
         return bsdf(nt, col, 0.85, bump(nt, noise_tex(nt, p, 0.3, 8), 0.5, 1.0))
     node_mat('Mountain', mountain_mat)
 
     def water(nt):
         p = coords(nt, 'Object')
         w = N(nt, 'ShaderNodeTexNoise', Vector=N(nt, 'ShaderNodeMapping', Vector=p, Scale=(1, 1, 1)).outputs[0], Scale=0.6, Detail=4).outputs['Fac']
-        return bsdf(nt, (0.004, 0.02, 0.025), 0.04, bump(nt, w, 0.05, 0.2), emit=(0.0, 0.14, 0.16), emit_strength=0.04, spec=0.8)
+        return bsdf(nt, (0.004, 0.02, 0.025), 0.04, bump(nt, w, 0.05, 0.2), emit=(0.0, 0.14, 0.16), emit_strength=0.02, spec=0.8)
     node_mat('Water', water)
 
     def brick(nt, base=(0.09, 0.09, 0.085), scale=2.6, mortar=(0.015, 0.018, 0.015)):
@@ -320,7 +339,7 @@ def make_materials():
     node_mat('Flag', lambda nt: bsdf(nt, (0.25, 0.06, 0.55), 0.7, emit=(0.3, 0.08, 0.6), emit_strength=0.4))
     node_mat('Banner', lambda nt: bsdf(nt, (0.3, 0.05, 0.08), 0.7))
     node_mat('Dark', lambda nt: bsdf(nt, (0.005, 0.004, 0.006), 0.9))
-    node_mat('WindowLit', lambda nt: N(nt, 'ShaderNodeEmission', Color=(1.0, 0.55, 0.18, 1), Strength=18.0).outputs[0])
+    node_mat('WindowLit', lambda nt: N(nt, 'ShaderNodeEmission', Color=(1.0, 0.5, 0.15, 1), Strength=26.0).outputs[0])
     node_mat('Lamp', lambda nt: N(nt, 'ShaderNodeEmission', Color=(1.0, 0.65, 0.3, 1), Strength=60.0).outputs[0])
 
     def foliage(nt, dark, light):
@@ -333,8 +352,8 @@ def make_materials():
         b.inputs['Subsurface Weight'].default_value = 0.0
         nt.links.new(bump(nt, leaf, 0.9, 0.08), b.inputs['Normal'])
         return b.outputs['BSDF']
-    node_mat('Leaves', lambda nt: foliage(nt, (0.008, 0.025, 0.01), (0.05, 0.11, 0.03)))
-    node_mat('Pine', lambda nt: foliage(nt, (0.005, 0.02, 0.015), (0.025, 0.07, 0.05)))
+    node_mat('Leaves', lambda nt: foliage(nt, (0.004, 0.012, 0.01), (0.022, 0.05, 0.03)))
+    node_mat('Pine', lambda nt: foliage(nt, (0.003, 0.01, 0.01), (0.012, 0.035, 0.03)))
     node_mat('Bark', lambda nt: bsdf(nt, ramp(nt, N(nt, 'ShaderNodeTexWave', Vector=coords(nt, 'Object'), Scale=3, Distortion=10, _bands_direction='Z').outputs['Fac'],
                                               [(0.2, (0.012, 0.008, 0.006)), (0.8, (0.05, 0.035, 0.025))]), 0.9,
                                      bump(nt, noise_tex(nt, coords(nt, 'Object'), 8, 8), 0.8, 0.03)))
@@ -490,7 +509,7 @@ def path_mesh(lines):
                 w = 1.0 * (1 + 0.15 * math.sin(i * 1.7 + s))
                 ex, ez = x - tz * w * s, z + tx * w * s
                 bx_, by_ = ex, -ez
-                row.append(bm.verts.new((bx_, by_, height(bx_, by_) + 0.05)))
+                row.append(bm.verts.new((bx_, by_, ground(bx_, by_) + 0.05)))
             if prev:
                 f = bm.faces.new((prev[0], prev[1], row[1], row[0]))
                 for l in f.loops:
@@ -523,9 +542,11 @@ def build_world():
     for x, z, _, _ in cottages:
         add_pad(x, -z, 5)
 
-    terrain()
-    mountain(-125, 300, 175, 0)
-    mountain(165, -330, 195, 7)
+    ground_objs = [terrain(), mountain(-125, 300, 175, 0), mountain(165, -330, 195, 7)]
+    # Props stand on the meshes as built (the far terrain is coarser than height() says, and the
+    # mountains rise over it), so nothing floats or sinks: drop a ray onto them.
+    dg = bpy.context.evaluated_depsgraph_get()
+    GROUND[:] = [BVHTree.FromObject(o, dg) for o in ground_objs]
 
     water = bpy.data.objects.new('Water', bpy.data.meshes.new('Water'))
     water.data.from_pydata([(-400, -400, WATER), (400, -400, WATER), (400, 400, WATER), (-400, 400, WATER)], [], [(0, 1, 2, 3)])
@@ -560,14 +581,14 @@ def build_world():
             if kind != v:
                 continue
             bx, by = x, -z
-            instance(col, (bx, by, height(bx, by) - 0.15), r, 1.0)
+            instance(col, (bx, by, ground(bx, by) - 0.15), r, 1.0)
             off = lamp.copy()
             off.rotate(Euler((0, 0, r)))
-            point_light(Vector((bx, by, height(bx, by) - 0.15)) + off, 60, (1.0, 0.55, 0.22), 0.1)
+            point_light(Vector((bx, by, ground(bx, by) - 0.15)) + off, 60, (1.0, 0.55, 0.22), 0.1)
             # light spilling from the windows
             front = Vector((0, -2.6, 1.5))
             front.rotate(Euler((0, 0, r)))
-            point_light(Vector((bx, by, height(bx, by))) + front, 80, (1.0, 0.55, 0.25), 0.8)
+            point_light(Vector((bx, by, ground(bx, by))) + front, 80, (1.0, 0.55, 0.25), 0.8)
 
     lcol, lobjs = import_model('lamp')
     lglow = glow_points(lobjs)[0]
@@ -583,7 +604,7 @@ def build_world():
             lx, ly = x - (ny_ - y) / tl * 2.0 * s, y + (nx_ - x) / tl * 2.0 * s
             if base_height(lx, ly) < WATER + 1 or math.hypot(lx, ly) > 180:
                 continue
-            g = height(lx, ly) - 0.05
+            g = ground(lx, ly) - 0.05
             instance(lcol, (lx, ly, g), 0)
             point_light(Vector((lx, ly, g)) + lglow, 45, (1.0, 0.62, 0.3), 0.08)
     for o in lobjs:
@@ -613,18 +634,18 @@ def build_world():
         if grove < 0.5 or not clear(x, y, 4):
             continue
         col = rnd.choice(pines) if fbm(x, y, 0.01, 5, 2) > 0.55 else rnd.choice(oaks)
-        instance(col, (x, y, height(x, y) - 0.2), rnd.random() * TAU, rnd.uniform(0.8, 1.35))
+        instance(col, (x, y, ground(x, y, 0.7) - 0.1), rnd.random() * TAU, rnd.uniform(0.8, 1.35))
         placed += 1
     for _ in range(250 if QUICK else 700):
         a, r = rnd.random() * TAU, 24 + 140 * rnd.random()
         x, y = math.cos(a) * r, math.sin(a) * r
         if clear(x, y, 2):
-            instance(bcol, (x, y, height(x, y) - 0.15), rnd.random() * TAU, rnd.uniform(0.8, 1.7))
+            instance(bcol, (x, y, ground(x, y, 0.6) - 0.1), rnd.random() * TAU, rnd.uniform(0.8, 1.7))
     for _ in range(10):
         a, r = rnd.random() * TAU, 28 + 50 * rnd.random()
         x, y = math.cos(a) * r, math.sin(a) * r
         if clear(x, y, 3):
-            instance(dcol, (x, y, height(x, y) - 0.2), rnd.random() * TAU, 1.1)
+            instance(dcol, (x, y, ground(x, y, 0.5) - 0.1), rnd.random() * TAU, 1.1)
     # boulders tumbled at the foot of the cliffs
     bm = bmesh.new()
     for _ in range(900):
@@ -651,7 +672,7 @@ def build_world():
     scene.collection.objects.link(disc)
 
     # light: a strong cold moon (the one key light), a faint violet galaxy fill, dark sky
-    for d, e, col, ang in ((moon_dir, 2.8, (0.6, 0.72, 1.0), 1.0), (three(-0.2, 0.2, 1).normalized(), 0.9, (0.6, 0.35, 1.0), 6)):
+    for d, e, col, ang in ((moon_dir, 1.9, (0.55, 0.66, 1.0), 1.0), (three(-0.2, 0.2, 1).normalized(), 1.5, (0.55, 0.28, 1.0), 4)):
         sun = bpy.data.lights.new('sun', 'SUN')
         sun.energy = e
         sun.color = col
@@ -673,21 +694,28 @@ def build_world():
     rmp.color_ramp.elements[1].position = 0.75
     rmp.color_ramp.elements[1].color = (0.03, 0.02, 0.1, 1)
     world.node_tree.links.new(rmp.outputs['Color'], bg.inputs['Color'])
-    bg.inputs['Strength'].default_value = 1.7
+    bg.inputs['Strength'].default_value = 1.1
     scene.world = world
     return scene
 
 
 # ---------------------------------------------------------------- cameras and rendering
 # Where each TV camera stands (three.js coords) and the slice of the world it can see.
+# The TV's cameras only fly between these spots (and turn while there), and the TV blends the
+# panoramas of the nearest two as a camera moves. A spot whose camera may look any way has two
+# halves (…A looking -z, …B looking +z).
 VIEWS = {
     #          position              the centre looks   lon half-range  lat range    width
-    'slot0':  ((1.3, 3.9, 14.0),     (0, 0, -1),        80,             (-55, 35),   3072),
-    'slot1':  ((-1.3, 3.9, -14.0),   (0, 0, 1),         80,             (-55, 35),   3072),
-    'win0':   ((0.0, 2.6, 3.0),      (0, 0, 1),         70,             (-35, 35),   3072),
-    'win1':   ((0.0, 2.6, -3.0),     (0, 0, -1),        70,             (-35, 35),   3072),
-    'lobbyA': ((0.0, 7.0, 0.0),      (0, 0, -1),        90,             (-55, 30),   3072),
-    'lobbyB': ((0.0, 7.0, 0.0),      (0, 0, 1),         90,             (-55, 30),   3072),
+    'slot0':  ((1.3, 3.9, 14.0),     (0, 0, -1),        80,             (-55, 35),   3072),   # behind Crimson
+    'slot1':  ((-1.3, 3.9, -14.0),   (0, 0, 1),         80,             (-55, 35),   3072),   # behind Azure
+    'win0':   ((0.0, 2.6, 3.0),      (0, 0, 1),         70,             (-50, 35),   3072),   # facing Crimson
+    'win1':   ((0.0, 2.6, -3.0),     (0, 0, -1),        70,             (-50, 35),   3072),   # facing Azure
+    'lobbyA': ((0.0, 7.0, 0.0),      (0, 0, -1),        90,             (-60, 35),   3072),   # high over the lake
+    'lobbyB': ((0.0, 7.0, 0.0),      (0, 0, 1),         90,             (-60, 35),   3072),
+    'eastA':  ((11.0, 4.5, 0.0),     (0, 0, -1),        90,             (-60, 40),   2560),   # beside the lane
+    'eastB':  ((11.0, 4.5, 0.0),     (0, 0, 1),         90,             (-60, 40),   2560),
+    'westA':  ((-11.0, 4.5, 0.0),    (0, 0, -1),        90,             (-60, 40),   2560),
+    'westB':  ((-11.0, 4.5, 0.0),    (0, 0, 1),         90,             (-60, 40),   2560),
 }
 
 
@@ -713,8 +741,8 @@ def setup_render(scene):
     scene.render.image_settings.color_mode = 'RGBA'
     vl = scene.view_layers[0]
     vl.use_pass_mist = True
-    scene.world.mist_settings.start = 25
-    scene.world.mist_settings.depth = 650
+    scene.world.mist_settings.start = 15
+    scene.world.mist_settings.depth = 480
     scene.world.mist_settings.falloff = 'QUADRATIC'
     # compositor: distance haze in deep blue (keeping the sky transparent), then bloom on the lights
     scene.use_nodes = True
@@ -723,10 +751,10 @@ def setup_render(scene):
     rl = nt.nodes.new('CompositorNodeRLayers')
     fog = nt.nodes.new('CompositorNodeMixRGB')
     fog.blend_type = 'MIX'
-    fog.inputs[2].default_value = (0.03, 0.045, 0.14, 1)
+    fog.inputs[2].default_value = (0.025, 0.03, 0.11, 1)
     mistk = nt.nodes.new('CompositorNodeMath')
     mistk.operation = 'MULTIPLY'
-    mistk.inputs[1].default_value = 0.85
+    mistk.inputs[1].default_value = 0.92
     nt.links.new(rl.outputs['Mist'], mistk.inputs[0])
     nt.links.new(mistk.outputs[0], fog.inputs[0])
     nt.links.new(rl.outputs['Image'], fog.inputs[1])

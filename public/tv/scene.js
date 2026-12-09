@@ -113,13 +113,11 @@ function panelGeometry(look, lon, lat, radius = 380) {
   return geo;
 }
 
-// Which panoramas each camera mode shows (the lobby is two halves of a full turn).
-const VIEW_PANELS = { slot0: ['slot0'], slot1: ['slot1'], win0: ['win0'], win1: ['win1'], lobby: ['lobbyA', 'lobbyB'] };
-
+// The panoramas are grouped by the spot they were rendered from (a spot may have two halves).
 async function loadWorld(low) {
   const meta = await (await fetch(new URL('world.json', WORLD_URL))).json();
   const loader = new THREE.TextureLoader();
-  const panels = {};
+  const spots = new Map();
   await Promise.all(Object.entries(meta.views).map(async ([name, v]) => {
     const tex = await loader.loadAsync(new URL(`${name}${low ? '-low' : ''}.webp`, WORLD_URL).href);
     tex.colorSpace = THREE.SRGBColorSpace;
@@ -128,13 +126,23 @@ async function loadWorld(low) {
     const mesh = new THREE.Mesh(panelGeometry(v.look, v.lon, v.lat), new THREE.MeshBasicMaterial({
       map: tex, transparent: true, depthWrite: false, fog: false, side: THREE.DoubleSide,
     }));
-    mesh.renderOrder = -2;
     mesh.frustumCulled = false;
     mesh.visible = false;
     mesh.name = `world:${name}`;
-    panels[name] = mesh;
+    mesh.userData = { look: new THREE.Vector3(v.look[0], 0, v.look[2]).normalize(), lon: v.lon };
+    const key = v.pos.join(',');
+    if (!spots.has(key)) spots.set(key, { pos: new THREE.Vector3(...v.pos), panels: [] });
+    spots.get(key).panels.push(mesh);
   }));
-  return { meta, panels };
+  return { meta, spots: [...spots.values()] };
+}
+
+// Does a spot's panorama cover a camera looking along fwd (with its half-width of view)?
+const _f = new THREE.Vector3();
+function covers(spot, fwd, halfFov) {
+  if (spot.panels.reduce((n, p) => n + 2 * p.userData.lon, 0) >= 360) return true;     // a full turn
+  _f.set(fwd.x, 0, fwd.z).normalize();
+  return spot.panels.some((p) => THREE.MathUtils.radToDeg(Math.acos(THREE.MathUtils.clamp(_f.dot(p.userData.look), -1, 1))) + halfFov <= p.userData.lon + 2);
 }
 
 // ---------- the live lake: a shimmer of light on the water and drifting mist ----------
@@ -359,8 +367,8 @@ export async function buildArena(scene, renderer, { low = false } = {}) {
   galaxy.scale.setScalar(170);
   for (const s of [moon, halo, galaxy]) { s.renderOrder = -3; sky.add(s); }
 
-  const { meta, panels } = await loadWorld(low);
-  for (const p of Object.values(panels)) sky.add(p);
+  const { meta, spots } = await loadWorld(low);
+  for (const sp of spots) for (const p of sp.panels) sky.add(p);
   scene.add(sky);
 
   // light: one strong cold moon that casts shadows, a faint violet fill from the galaxy, dark ambient
@@ -391,15 +399,25 @@ export async function buildArena(scene, renderer, { low = false } = {}) {
   const mists = mist(meta.shore);
   for (const m of mists) scene.add(m);
 
-  let current = null;
+  const fwd = new THREE.Vector3();
+  const show = (spot, order, opacity) => {
+    for (const p of spot.panels) { p.visible = true; p.renderOrder = order; p.material.opacity = opacity; }
+  };
   return {
     pedestals,
-    // Before rendering a camera: show the panorama taken from where it stands, centred on it.
-    setView(name, camera) {
-      if (name !== current) {
-        for (const p of Object.values(panels)) p.visible = false;
-        for (const n of VIEW_PANELS[name] || []) if (panels[n]) panels[n].visible = true;
-        current = name;
+    spots,
+    // Before rendering a camera: show the panoramas of the two nearest spots that cover what it
+    // sees, the nearer one solid and the other faded over it, so moving between spots blends.
+    setView(camera) {
+      camera.getWorldDirection(fwd);
+      const hfov = THREE.MathUtils.radToDeg(Math.atan(Math.tan(THREE.MathUtils.degToRad(camera.fov / 2)) * camera.aspect));
+      const near = spots.filter((sp) => covers(sp, fwd, hfov)).map((sp) => [sp, sp.pos.distanceTo(camera.position)]).sort((a, b) => a[1] - b[1]);
+      if (!near.length) near.push(...spots.map((sp) => [sp, sp.pos.distanceTo(camera.position)]).sort((a, b) => a[1] - b[1]));
+      for (const sp of spots) for (const p of sp.panels) p.visible = false;
+      show(near[0][0], -2, 1);
+      if (near[1]) {
+        const t = near[0][1] / (near[0][1] + near[1][1] + 1e-6);      // 0 at a spot, 0.5 halfway
+        if (t > 0.02) show(near[1][0], -1.9, Math.min(0.5, t));
       }
       sky.position.copy(camera.position);
     },

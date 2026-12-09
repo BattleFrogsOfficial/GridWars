@@ -4,11 +4,12 @@
 
 import * as THREE from 'three';
 import { connect } from '/shared/net.js';
-import { RULES as R, PLAYER_COLORS, PIECE, mirrorFor, laneDir, playerZ } from '/shared/rules.js';
+import { RULES as R, PLAYER_COLORS, PIECE, laneDir, playerZ } from '/shared/rules.js';
 import { buildArena, Particles } from './scene.js';
 import { Wizard } from './wizard.js';
 import { loadModels } from './models.js';
 import { Title } from './title.js';
+import { Director } from './director.js';
 import { SpellTrain, ShieldDisc } from './spell.js';
 
 const $ = (id) => document.getElementById(id);
@@ -40,6 +41,7 @@ function makeCam(fov) {
 }
 const halfCams = [makeCam(58), makeCam(58)];
 const fullCam = makeCam(50);
+const directors = [new Director(0), new Director(1)];   // one per half (see directHalf)
 // The world beyond the towers is pre-rendered from where each camera stands, so cameras cut to
 // their spot (see stepCam) and then only sway or turn.
 
@@ -138,7 +140,7 @@ function enterPhase(s) {
     case 'intro':
       clearTrains();
       for (const w of wizards) w.setState('idle');
-      halfCams.forEach((c, i) => { c.pos.set(mirrorFor(i) * 7, 9, playerZ(i) - laneDir(i) * 15); c.look.set(0, 1, 0); });
+      for (const d of directors) { d.shot = null; d.mode = ""; }   // start the duel cut straight behind each player
       announce('Duel!', 'Cast whenever you like · ink refills on its own', '#a070ff', 3.2);
       break;
     case 'duel':
@@ -253,13 +255,25 @@ window.addEventListener('keydown', (e) => {
 });
 
 // ---------- camera director ----------
-function directHalf(c, s, t) {
-  // Over the player's right shoulder (screen right for that player), looking down the lane.
-  c.view = `slot${s}`;
-  const z = playerZ(s), f = laneDir(s);
-  c.wantPos.set(mirrorFor(s) * 1.3, 3.9 + Math.sin(t * 0.4 + s) * 0.05, z - f * 5);
-  c.wantLook.set(0, 1.25, z + f * 10);
-  return S?.phase === 'intro' ? 1.4 : 3;
+// Each half has its own director (director.js): scenic roaming, the rival casting, then the view
+// from behind its player as the spell comes in.
+function directHalf(c, s, t, now) {
+  const r = s ^ 1, rivalSpells = [];
+  let ownSpells = 0;
+  for (const tr of trains.values()) {
+    if (!tr.alive) continue;
+    if (tr.caster === r) rivalSpells.push(tr.spell.castAt);
+    else ownSpells++;
+  }
+  const d = directors[s];
+  d.update(t, { phase: S?.phase, forming: (T?.draft?.[r] || 0) > 0, rivalSpells, ownSpells, now });
+  c.camera.position.copy(d.pos);
+  if (c.shake > 0) {
+    c.camera.position.x += (Math.random() - 0.5) * c.shake * 0.4;
+    c.camera.position.y += (Math.random() - 0.5) * c.shake * 0.4;
+  }
+  c.camera.lookAt(d.look);
+  if (c.camera.fov !== d.fov) { c.camera.fov = d.fov; c.camera.updateProjectionMatrix(); }
 }
 
 function directFull(c, t) {
@@ -291,7 +305,6 @@ function stepCam(c, lerp, dt) {
   c.look.lerp(c.wantLook, k);
   c.camera.position.copy(c.pos);
   if (c.shake > 0) {
-    c.shake = Math.max(0, c.shake - dt * 1.5);
     c.camera.position.x += (Math.random() - 0.5) * c.shake * 0.4;
     c.camera.position.y += (Math.random() - 0.5) * c.shake * 0.4;
   }
@@ -308,7 +321,8 @@ function frame() {
   const t = (nowMs - t0) / 1000;
   const now = net.serverNow();
   for (const [id, tr] of trains) {
-    if (!tr.update(now, dt) && now - tr.spell.castAt > 1000) { tr.dispose(); trains.delete(id); }
+    tr.alive = tr.update(now, dt);
+    if (!tr.alive && now - tr.spell.castAt > 1000) { tr.dispose(); trains.delete(id); }
   }
   poseWizards(now);
   for (const s of shields) s.update(t, dt);
@@ -320,18 +334,20 @@ function frame() {
   if (split()) {
     renderer.setScissorTest(true);
     halfCams.forEach((c, s) => {
-      stepCam(c, directHalf(c, s, t), dt);
+      c.shake = Math.max(0, c.shake - dt * 1.5);
+      directHalf(c, s, t, now);
       const x = s * Math.floor(W / 2), w = s ? W - Math.floor(W / 2) : Math.floor(W / 2);
       renderer.setViewport(x, 0, w, H);
       renderer.setScissor(x, 0, w, H);
-      arena.setView(c.view, c.camera);
+      arena.setView(c.camera);
       renderer.render(scene, c.camera);
     });
     renderer.setScissorTest(false);
   } else {
     stepCam(fullCam, directFull(fullCam, t), dt);
     renderer.setViewport(0, 0, W, H);
-    arena.setView(fullCam.view, fullCam.camera);
+    fullCam.shake = Math.max(0, fullCam.shake - dt * 1.5);
+    arena.setView(fullCam.camera);
     renderer.render(scene, fullCam.camera);
     if (fullCam.view === 'lobby' && (!S || S.phase === 'lobby')) {    // title screen: veil + 3D title on top
       title.update(t, W / H);
