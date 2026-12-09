@@ -1,12 +1,12 @@
 // Loads the Blender-made models the TV draws live (public/tv/models/*.glb, built by
-// tools/blender/build_models.py): the wizard and the tower. Materials are swapped by name for the
+// tools/blender/build_models.py and build_title.py): the wizard, the tower and the title lettering. Materials are swapped by name for the
 // TV's own. (The scenery models there are used by tools/blender/build_world.py, which renders the
 // world beyond the towers into panoramas.)
 
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 
-export const MODEL_NAMES = ['wizard', 'tower'];
+export const MODEL_NAMES = ['wizard', 'tower', 'title'];
 
 let models = null;
 

@@ -48,7 +48,12 @@ export function addRim(mat, color = 0x6f8cff, strength = 0.45, power = 3.0) {
     sh.fragmentShader = sh.fragmentShader
       .replace('void main() {', 'uniform vec3 uRim;\nvoid main() {')
       .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
-        totalEmissiveRadiance += uRim * pow(1.0 - clamp(abs(dot(normalize(vNormal), normalize(vViewPosition))), 0.0, 1.0), ${power.toFixed(1)});`);
+        #ifdef FLAT_SHADED
+          vec3 rimN = normal;
+        #else
+          vec3 rimN = normalize(vNormal);
+        #endif
+        totalEmissiveRadiance += uRim * pow(1.0 - clamp(abs(dot(rimN, normalize(vViewPosition))), 0.0, 1.0), ${power.toFixed(1)});`);
   };
   mat.customProgramCacheKey = () => `rim${power}`;
   return mat;

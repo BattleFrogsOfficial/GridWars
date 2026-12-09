@@ -58,26 +58,20 @@ body.split #divider { opacity: 1; }
 }
 
 /* ---------- lobby ---------- */
-#lobby { position: fixed; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2.2vh;
-  background: radial-gradient(ellipse at center, #120a2499 0%, #07040fdd 75%); transition: opacity .8s; }
+/* Cinzel (SIL Open Font License, fonts/OFL.txt): the same family as the 3D title */
+@font-face { font-family: 'Cinzel'; src: url('fonts/Cinzel.ttf') format('truetype'); font-weight: 400 900; }
+/* the title screen: 3D lettering in the canvas above; the join code and player count below it */
+#lobby { position: fixed; left: 0; right: 0; bottom: 4vh; display: flex; flex-direction: column; align-items: center; gap: 1.6vh;
+  font-family: 'Cinzel', Georgia, serif; transition: opacity .8s; }
 #lobby.hidden { opacity: 0; pointer-events: none; }
-#lobby h1 { margin: 0; font-size: 15vh; font-family: Georgia, "Times New Roman", serif; font-style: italic; letter-spacing: .05em;
-  text-shadow: 0 0 30px #a070ff, 0 0 80px #6a2cff, 0 0 6px #fff; }
-.tag { margin: -2vh 0 0; font-size: 3vh; color: #c9b6f2; letter-spacing: .3em; text-transform: uppercase; }
-.join { display: flex; align-items: center; gap: 3vw; background: #1a0f2ecc; padding: 2.5vh 3vw; border-radius: 2vh; border: 1px solid #ffffff22; }
-#qr { width: 26vh; height: 26vh; background: #f4ecff; border-radius: 1.2vh; padding: .8vh; }
+.join { display: flex; flex-direction: column; align-items: center; gap: 1.2vh; padding: 1.8vh 1.8vh 1.2vh; border-radius: 1.6vh;
+  background: #120a24cc; border: 1px solid #c9a24a66; box-shadow: 0 0 40px #6a2cff55, inset 0 0 20px #00000088; }
+#qr { width: 23vh; height: 23vh; background: #f4ecff; border-radius: 1vh; padding: .8vh; }
 #qr svg { width: 100%; height: 100%; display: block; }
-.howto { font-size: 3vh; }
-.howto p { margin: .6vh 0; }
-#joinUrl { font-size: 4.2vh; font-weight: bold; color: #fff; text-shadow: 0 0 14px #a070ff; font-family: monospace; }
-.small { font-size: 2vh; color: #a898c8; }
-.slots { display: flex; gap: 3vw; }
-.slot { display: flex; align-items: center; gap: 1vw; font-size: 3vh; padding: 1.4vh 2vw; border-radius: 1.4vh; background: #1a0f2ecc; border: 2px solid #ffffff18; min-width: 30vw; }
-.slot .sn { flex: 1; }
-.slot .st { font-size: 2.4vh; color: #a898c8; }
-.slot.ready { border-color: #6dff9b; }
-.slot.ready .st { color: #6dff9b; }
-.rules { margin: 0; font-size: 2.3vh; color: #d6c8f0; line-height: 1.6; max-width: 70vw; }
+.joinLabel { font-size: 4.4vh; font-weight: 700; letter-spacing: .25em; padding-left: .25em; color: #f0d28a;
+  text-shadow: 0 0 14px #b07cff, 0 0 3px #000; }
+#count { font-size: 5vh; font-weight: 700; letter-spacing: .1em; color: #e8dcff; text-shadow: 0 0 16px #8a50ff, 0 0 3px #000; }
+#count.full { color: #a6ffc4; text-shadow: 0 0 16px #2aff8a, 0 0 3px #000; }
 
 #hostKeys { position: fixed; right: 1vw; bottom: 1vh; font-size: 1.4vh; color: #ffffff33; }
 

@@ -8,6 +8,7 @@ import { RULES as R, PLAYER_COLORS, PIECE, mirrorFor, laneDir, playerZ } from '/
 import { buildArena, Particles } from './scene.js';
 import { Wizard } from './wizard.js';
 import { loadModels } from './models.js';
+import { Title } from './title.js';
 import { SpellTrain, ShieldDisc, hitboxFrame } from './spell.js';
 
 const $ = (id) => document.getElementById(id);
@@ -24,6 +25,7 @@ const scene = new THREE.Scene();
 await loadModels();                   // the Blender-made models (public/tv/models)
 const arena = await buildArena(scene, renderer, { low: LOW });
 const particles = new Particles(scene, LOW ? 4000 : 9000);
+const title = new Title();
 const wizards = [new Wizard(0), new Wizard(1)];
 for (const w of wizards) {
   scene.add(w.root);
@@ -230,7 +232,7 @@ async function loadJoin() {
   try {
     const j = await (await fetch('/api/join')).json();
     $('qr').innerHTML = j.svg;
-    $('joinUrl').textContent = j.url.replace(/^https?:\/\//, '').replace(/\/$/, '');
+    $('qr').title = j.url;
     joinLoaded = true;
   } catch { setTimeout(loadJoin, 2000); }
 }
@@ -240,12 +242,9 @@ function updateLobby() {
   if (!inLobby) return;
   if (!joinLoaded) loadJoin();
   if (!S) return;
-  S.players.forEach((p, i) => {
-    const el = $('slot' + i);
-    el.querySelector('.sn').textContent = p ? p.name : 'Waiting for sorcerer…';
-    el.querySelector('.st').textContent = !p ? '' : !p.connected ? 'disconnected' : p.ready ? 'READY' : 'joined';
-    el.classList.toggle('ready', !!p?.ready);
-  });
+  const n = S.players.filter((p) => p && p.connected).length;     // sorcerers in
+  $('countN').textContent = n;
+  $('count').classList.toggle('full', n === 2);
 }
 updateLobby();
 
@@ -276,7 +275,7 @@ function directFull(c, t) {
     return 1.6;
   }
   // lobby: high over the lake, turning slowly all the way round
-  const a = t * 0.06;
+  const a = t * 0.09;
   c.view = 'lobby';
   c.wantPos.set(0, 7, 0);
   c.wantLook.set(Math.sin(a) * 10, 7 - 2.7, -Math.cos(a) * 10);
@@ -338,6 +337,10 @@ function frame() {
     renderer.setViewport(0, 0, W, H);
     arena.setView(fullCam.view, fullCam.camera);
     renderer.render(scene, fullCam.camera);
+    if (fullCam.view === 'lobby' && (!S || S.phase === 'lobby')) {    // title screen: veil + 3D title on top
+      title.update(t, W / H);
+      title.render(renderer);
+    }
   }
   requestAnimationFrame(frame);
 }

@@ -23,13 +23,14 @@ function must(text, from, to) {
 }
 const relImports = (t) => t.replaceAll("from '/shared/", "from '../shared/");
 
-for (const f of ['scene.js', 'wizard.js', 'spell.js', 'textures.js', 'models.js']) write(`tv/${f}`, relImports(read(`public/tv/${f}`)));
+for (const f of ['scene.js', 'wizard.js', 'spell.js', 'textures.js', 'models.js', 'title.js']) write(`tv/${f}`, relImports(read(`public/tv/${f}`)));
 // The Blender-made models and the pre-rendered world (binary files, copied as they are)
 const copyDir = (dir, keep) => {
   fs.mkdirSync(path.join(OUT, dir), { recursive: true });
   for (const f of fs.readdirSync(path.join(SRC, dir)).filter(keep)) fs.copyFileSync(path.join(SRC, dir, f), path.join(OUT, dir, f));
 };
-copyDir('tv/models', (n) => ['wizard.glb', 'tower.glb'].includes(n));
+copyDir('tv/models', (n) => ['wizard.glb', 'tower.glb', 'title.glb'].includes(n));
+copyDir('tv/fonts', (n) => /\.(ttf|txt)$/.test(n));
 copyDir('tv/world', (n) => /\.(webp|json)$/.test(n));
 write('tv/tv.js', must(relImports(read('public/tv/tv.js')), "fetch('/api/join')", "fetch('join.json')"));
 write('tv/tv.css', must(read('public/tv/tv.css'), ' cursor: none;', ''));

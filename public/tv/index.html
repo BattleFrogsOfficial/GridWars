@@ -27,27 +27,13 @@
   <div id="announce"><div id="annMain"></div><div id="annSub"></div></div>
   <div id="popups"></div>
 
+  <!-- the title itself is 3D lettering drawn in the canvas (title.js) -->
   <div id="lobby">
-    <h1>Inkcast</h1>
-    <p class="tag">A duel of drawn spells</p>
     <div class="join">
       <div id="qr"></div>
-      <div class="howto">
-        <p>Scan with your phone<br>or open</p>
-        <p id="joinUrl">…</p>
-        <p class="small">Both phones must be on the same Wi-Fi as this screen.</p>
-      </div>
+      <div class="joinLabel">Join</div>
     </div>
-    <div class="slots">
-      <div class="slot" id="slot0"><span class="dot"></span><span class="sn">Waiting for sorcerer…</span><span class="st"></span></div>
-      <div class="slot" id="slot1"><span class="dot"></span><span class="sn">Waiting for sorcerer…</span><span class="st"></span></div>
-    </div>
-    <ol class="rules">
-      <li>Draw a spell on your phone, then cast it <b>whenever you like</b>. Ink refills on its own.</li>
-      <li>Your drawing appears in front of you, then flies at your rival <b>like a train</b>, piece by piece.</li>
-      <li>Hold up a <b>shield</b> to block pieces. Spells that meet in the air <b>dissipate</b>.</li>
-      <li>Every piece that reaches your rival's body is damage. First to 0 HP loses.</li>
-    </ol>
+    <div id="count"><span id="countN">0</span>/2</div>
   </div>
 
   <div id="hostKeys">R: back to lobby · F: fullscreen</div>

@@ -109,10 +109,10 @@ mkdir -p ~/.config/labwc && echo "/home/pi/inkcast/pi/kiosk.sh &" >> ~/.config/l
 | `server/server.js` | HTTP + HTTPS static server, WebSockets, QR code, setup page and certificate download |
 | `public/phone/` | Wand: `phone.js` canvas, ink meter, touch/keyboard input; `hands.js` camera mode; `handpose.js` pose rules, smoothing, mapping |
 | `public/setup/` | First-time phone setup page (certificate install) |
-| `public/tv/` | 3D arena (three.js): `scene.js` towers, the pre-rendered world, lake shimmer and mist, moon, sky and particles, `models.js` loads the Blender models, `textures.js` procedural textures and the baked sky, `wizard.js` sorcerers, `spell.js` spell trains, shields, hitboxes, `tv.js` split-screen cameras, HUD and flow |
+| `public/tv/` | 3D arena (three.js): `title.js` the title screen's floating 3D letters, `scene.js` towers, the pre-rendered world, lake shimmer and mist, moon, sky and particles, `models.js` loads the Blender models, `textures.js` procedural textures and the baked sky, `wizard.js` sorcerers, `spell.js` spell trains, shields, hitboxes, `tv.js` split-screen cameras, HUD and flow |
 | `public/tv/models/` | Blender-made models (`.glb`): the wizard and tower drawn live, plus the scenery used by the world renders |
 | `public/tv/world/` | The world beyond the towers, pre-rendered as panoramas (`.webp`, with half-size `-low` copies) and `world.json` (camera spots and the lake's shoreline) |
-| `tools/blender/` | `build_models.py` models, `build_world.py` renders the world with Cycles, `pack_world.py` converts the renders to WebP, `preview.py` renders model previews |
+| `tools/blender/` | `build_models.py` models, `build_title.py` the title screen's 3D lettering (Cinzel Decorative, SIL OFL), `build_world.py` renders the world with Cycles, `pack_world.py` converts the renders to WebP, `preview.py` renders model previews |
 | `models/hand_landmarker.task` | MediaPipe Hand Landmarker model (Apache 2.0), served to phones |
 | `tools/make-certs.sh` | Makes the local certificate authority and the Pi's HTTPS certificate |
 | `tools/test-hands.cjs` | Checks handedness labels and pose rules on still photos in headless Chromium |
@@ -126,6 +126,8 @@ The models and the world are made by scripts with Blender 4 (tested with 4.0), h
 ```bash
 # models → public/tv/models/*.glb (optionally just some: … -- public/tv/models wizard tower)
 blender --background --factory-startup --python tools/blender/build_models.py
+# the title screen's 3D letters → public/tv/models/title.glb
+blender --background --factory-startup --python tools/blender/build_title.py
 # the world → build/world/*.png and public/tv/world/world.json (add --quick for a fast draft)
 blender --background --factory-startup --python tools/blender/build_world.py -- slot0 slot1 win0 win1 lobbyA lobbyB
 python3 tools/blender/pack_world.py      # → public/tv/world/*.webp (needs Pillow)
