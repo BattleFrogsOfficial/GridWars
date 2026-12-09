@@ -1,4 +1,4 @@
-# Inkcast
+# The Sorcerer's Duel
 
 A 1v1 sorcerer duel where every spell is a drawing. A Raspberry Pi runs the game and shows the 3D
 arena on the TV; each player uses their phone as a wand.
@@ -7,21 +7,26 @@ arena on the TV; each player uses their phone as a wand.
 
 Real time, no turns. Both sorcerers stand still on their pedestals and cast whenever they like.
 
-- **Ink** refills at a steady rate (`INK_REGEN_PER_SEC`, up to `INK_MAX`). Every stroke you draw spends it.
+- **Mana** refills at a steady rate (`MANA_REGEN_PER_SEC`, up to `MANA_MAX`). Every stroke you draw spends it.
 - **Cast:** the whole drawing appears in front of you, then leaves like a roller coaster: each piece
   departs in drawing order and keeps its place in the drawing, so it streams down the lane as a train.
 - Every piece is judged on its own when it reaches your rival: **blocked** by their shield, **hit** if it
   reaches their body's hitbox (a big box, `HITBOX`), or **missed**. Pieces from the two players that
   meet in the air **dissipate**. A spell's damage is split evenly across its pieces.
 - **Shield:** a small round shield that costs nothing and is up whenever you hold it there.
-- HP is 60. First to 0 loses (both at once is a draw). Both phones tap **Rematch** to go again.
+- HP is 60. First to 0 loses (both at once is a draw). The winner's final spell blasts the loser's
+  tower apart and turns them to ash, then a results card shows the round's numbers. Both phones tap
+  **Again** for a rematch.
 
-The TV is split down the middle: the left half looks over Crimson's shoulder, the right over Azure's,
-and your own wizard turns see-through so it doesn't hide incoming spells.
+The TV is split down the middle, one half per player. Each half has its own camera director: it
+roams scenically between duels of spells, flies over to watch the rival when they start drawing,
+then settles behind its player to show the spell coming at them. All sound is synthesized live
+(`shared/audio.js`): the TV plays the arena, the phones play what you feel in your hand.
 
 ### Wand controls
 
-**Camera mode** (needs HTTPS, see below): tap **Use camera**, prop the phone up facing you, and hold both hands up.
+**Camera mode** (needs HTTPS, see below): the camera starts when you tap **Ready**. Prop the phone up
+facing you and hold both hands up; your tracked hands are drawn over the picture.
 
 | Hand | Pose | Does |
 | --- | --- | --- |
@@ -30,14 +35,13 @@ and your own wizard turns see-through so it doesn't hide incoming spells.
 | Right | Anything else (fist, pinch…) | Lifts the pen |
 | Left | Visible | Your shield follows your palm |
 
-A pose has to hold for a few frames before it acts, and the fingertip is smoothed. Chips under the
-picture turn red and blink when a hand is lost. Tracking runs on the phone; only stroke points, cast
+A pose has to hold for a few frames before it acts, and the fingertip is smoothed. Tracking runs on the phone; only stroke points, cast
 events and the shield position are sent, never video. If tracking is slow the camera resolution drops
 (640×480 → 480×360 → 320×240) before anything else.
 
-**Touch / mouse / keyboard** (always available): one finger or the mouse draws; a second finger or a
-right-drag moves the shield; **Cast!** or **Space** fires; **W A S D** or the arrow keys move the
-shield; **C** clears, **Z** undoes.
+**Touch / mouse / keyboard** (when there is no camera): one finger or the mouse draws; a second
+finger or a right-drag moves the shield; a quick **double tap** or **Space** casts; **W A S D** or the
+arrow keys move the shield; **C** clears, **Z** undoes. The phone shows no buttons during a duel.
 
 All tuning lives in `public/shared/rules.js`.
 
@@ -68,14 +72,15 @@ these steps. Each phone does them once.
 
 **iPhone / iPad**
 1. Scan the TV's code and open the page in **Safari**. Tap **Download certificate** → **Allow** → **Close**.
-2. **Settings** → **Profile Downloaded** (or **General → VPN & Device Management**) → **Inkcast Local CA** → **Install** → passcode → **Install**.
-3. **Settings → General → About → Certificate Trust Settings** → switch on **Inkcast Local CA** → **Continue**.
-4. Back on the setup page tap **Play with camera**, then **Use camera** in the game, and allow the camera.
+2. **Settings** → **Profile Downloaded** (or **General → VPN & Device Management**) → **Sorcerers Duel Local CA** → **Install** → passcode → **Install**.
+3. **Settings → General → About → Certificate Trust Settings** → switch on **Sorcerers Duel Local CA** → **Continue**.
+   (Certificates made before the rename are called **Inkcast Local CA**.)
+4. Back on the setup page tap **Play with camera**, tap **Ready** in the game, and allow the camera.
 
 **Android**
 1. Scan the TV's code in **Chrome**. Tap **Download certificate** (if Chrome says it can't install it, it is still saved to Downloads).
-2. **Settings** → search **CA certificate** (usually **Security & privacy → More security settings → Encryption & credentials → Install a certificate → CA certificate**) → **Install anyway** → PIN → pick `inkcast-ca.crt`.
-3. Back on the setup page tap **Play with camera**, then **Use camera**, and allow the camera.
+2. **Settings** → search **CA certificate** (usually **Security & privacy → More security settings → Encryption & credentials → Install a certificate → CA certificate**) → **Install anyway** → PIN → pick `sorcerers-duel-ca.crt`.
+3. Back on the setup page tap **Play with camera**, tap **Ready**, and allow the camera.
 
 If the Pi's IP address changes, run `tools/make-certs.sh` again and restart; the authority is kept, so
 phones don't need to repeat the steps. Giving the Pi a fixed address in your router avoids this. The
@@ -88,28 +93,36 @@ Intended for a Raspberry Pi 4 or 5 with Raspberry Pi OS (desktop), connected to 
 
 ```sh
 sudo apt install -y nodejs npm chromium-browser   # or install Node 20 from NodeSource
-git clone <this repo> /home/pi/inkcast && cd /home/pi/inkcast && npm install
+git clone <this repo> /home/pi/sorcerers-duel && cd /home/pi/sorcerers-duel && npm install
 tools/make-certs.sh                                # HTTPS for camera mode (see above)
 
 # Start the server at boot
-sudo cp pi/inkcast.service /etc/systemd/system/
-sudo systemctl enable --now inkcast
+sudo cp pi/sorcerers-duel.service /etc/systemd/system/
+sudo systemctl enable --now sorcerers-duel
 
 # Open the TV view at login (labwc / Wayland, Bookworm and later)
-mkdir -p ~/.config/labwc && echo "/home/pi/inkcast/pi/kiosk.sh &" >> ~/.config/labwc/autostart
-# (older X11 / LXDE images: add "@/home/pi/inkcast/pi/kiosk.sh" to ~/.config/lxsession/LXDE-pi/autostart)
+mkdir -p ~/.config/labwc && echo "/home/pi/sorcerers-duel/pi/kiosk.sh &" >> ~/.config/labwc/autostart
+# (older X11 / LXDE images: add "@/home/pi/sorcerers-duel/pi/kiosk.sh" to ~/.config/lxsession/LXDE-pi/autostart)
 ```
+
+The kiosk browser is started with autoplay allowed, so the TV's sound plays without a tap.
+
+Installed under the old name (`/home/pi/inkcast`, `inkcast.service`)? Either keep that folder and
+edit `WorkingDirectory` in the new unit file to match, or move the folder; then
+`sudo systemctl disable --now inkcast` before enabling `sorcerers-duel`, and point the autostart line at
+the new `kiosk.sh` path.
 
 ## Code
 
 | Path | Purpose |
 | --- | --- |
-| `public/shared/rules.js` | All tuning (ink, regen, speeds, hitbox, shield), coordinate mapping, spell pieces and timing. Shared by server, phones and TV. |
-| `server/game.js` | Authoritative real-time duel: ink, drafts, casts, per-piece collision / block / hit / miss, HP, rematch |
+| `public/shared/rules.js` | All tuning (mana, regen, speeds, hitbox, shield), coordinate mapping, spell pieces and timing. Shared by server, phones and TV. |
+| `server/game.js` | Authoritative real-time duel: mana, drafts, casts, per-piece collision / block / hit / miss, HP, rematch |
 | `server/server.js` | HTTP + HTTPS static server, WebSockets, QR code, setup page and certificate download |
-| `public/phone/` | Wand: `phone.js` canvas, ink meter, touch/keyboard input; `hands.js` camera mode; `handpose.js` pose rules, smoothing, mapping |
+| `public/phone/` | Wand: `phone.js` the camera view with your tracked hands, health and mana bars, touch/keyboard fallback; `title3d.js` the floating 3D title screen; `sfx.js` the phone's sounds; `hands.js` camera mode; `tracker.js` / `handpose.js` pose rules, smoothing, mapping |
+| `public/shared/audio.js` | The small Web Audio synthesizer every sound effect is made with (no sound files) |
 | `public/setup/` | First-time phone setup page (certificate install) |
-| `public/tv/` | 3D arena (three.js): `title.js` the title screen's floating 3D letters, `scene.js` towers, the pre-rendered world, lake shimmer and mist, moon, sky and particles, `models.js` loads the Blender models, `textures.js` procedural textures and the baked sky, `wizard.js` sorcerers, `spell.js` spell trains, shields, `director.js` each half's camera director (scenic roaming, the rival casting, the incoming spell), `tv.js` split screen, HUD and flow |
+| `public/tv/` | 3D arena (three.js): `title.js` the title screen's floating 3D letters, `scene.js` towers, the pre-rendered world, lake shimmer and mist, moon, sky and particles, `models.js` loads the Blender models, `textures.js` procedural textures and the baked sky, `wizard.js` sorcerers, `spell.js` spell trains and shields, `fx.js` casting effects (sigils, light columns, charging motes), `victory.js` the victory sequence, `results.js` the results card and its stats and quips, `sfx.js` the TV's sounds, `director.js` each half's camera director (scenic roaming, the rival casting, the incoming spell), `tv.js` split screen, HUD and flow |
 | `public/tv/models/` | Blender-made models (`.glb`): the wizard and tower drawn live, plus the scenery used by the world renders |
 | `public/tv/world/` | The world beyond the towers, pre-rendered as panoramas (`.webp`, with half-size `-low` copies) and `world.json` (camera spots and the lake's shoreline) |
 | `tools/blender/` | `build_models.py` models, `build_title.py` the title screen's 3D lettering (Cinzel Decorative, SIL OFL), `build_world.py` renders the world with Cycles, `pack_world.py` converts the renders to WebP, `preview.py` renders model previews |

@@ -11,6 +11,10 @@ import { loadModels } from './models.js';
 import { Title } from './title.js';
 import { Director } from './director.js';
 import { SpellTrain, ShieldDisc } from './spell.js';
+import { CastFX } from './fx.js';
+import { sfx } from './sfx.js';
+import { Victory } from './victory.js';
+import { newStats, portrait, showResults, hideResults } from './results.js';
 
 const $ = (id) => document.getElementById(id);
 const params = new URLSearchParams(location.search);
@@ -33,6 +37,8 @@ for (const w of wizards) {
   w.root.traverse((o) => { if (o.isMesh) o.castShadow = true; });
 }
 const shields = [0, 1].map((s) => new ShieldDisc(scene, particles, s));
+const castFx = new CastFX(scene, particles, wizards);
+const victory = new Victory({ scene, particles, wizards, pedestals: arena.pedestals, castFx, sfx });
 
 // One camera per half plus a full-screen one; each eases toward a wanted pose.
 function makeCam(fov) {
@@ -42,6 +48,7 @@ function makeCam(fov) {
 const halfCams = [makeCam(58), makeCam(58)];
 const fullCam = makeCam(50);
 const directors = [new Director(0), new Director(1)];   // one per half (see directHalf)
+window.__tv = { halfCams, fullCam, directors, wizards, get trains() { return trains; } };   // for the test scripts
 // The world beyond the towers is pre-rendered from where each camera stands, so cameras cut to
 // their spot (see stepCam) and then only sway or turn.
 
@@ -64,6 +71,7 @@ const lastCast = [-1e9, -1e9];         // server time of each player's latest ca
 const hitAcc = [0, 0];                 // damage taken, gathered for the next popup
 const blockAcc = [0, 0];
 let popupTimer = 0;
+let stats = newStats();                // the round's numbers, for the results card
 
 const net = connect({
   hello: () => ({ t: 'hello', role: 'tv' }),
@@ -83,8 +91,19 @@ function clearTrains() { for (const tr of trains.values()) tr.dispose(); trains.
 
 function addSpell(sp) {
   if (trains.has(sp.id)) return;
+  // each piece's share of the spell's damage (the server keeps this to itself)
+  sp.per = (sp.mana * R.DAMAGE_PER_MANA) / Math.max(1, sp.pieces.length);
   trains.set(sp.id, new SpellTrain(scene, particles, sp));
   lastCast[sp.caster] = Math.max(lastCast[sp.caster], sp.castAt);
+  if (net.serverNow() - sp.castAt < 600) {      // fresh, not a reconnect
+    const st = stats.p[sp.caster];
+    st.casts++;
+    st.pieces += sp.pieces.length;
+    st.biggest = Math.max(st.biggest, Math.round(sp.mana));
+    castFx.cast(sp.caster);
+    sfx.cast(sp.caster);
+    setTimeout(() => sfx.launch(sp.caster), R.CAST_HOLD * 1000);
+  }
 }
 
 function onState(s) {
@@ -106,8 +125,9 @@ function onTick(m) {
     tr.spell.fate[i] = fate;
     tr.resolve(i, fate, now);
     const def = tr.caster ^ 1;
-    if (fate === PIECE.HIT) hitAcc[def] += tr.spell.per;
-    else if (fate === PIECE.BLOCKED) { blockAcc[def] += tr.spell.per; shields[def].flash(); }
+    if (fate === PIECE.HIT) { hitAcc[def] += tr.spell.per; sfx.hit(def, hitAcc[def]); stats.p[tr.caster].landed++; stats.p[tr.caster].dealt += tr.spell.per; }
+    else if (fate === PIECE.BLOCKED) { blockAcc[def] += tr.spell.per; shields[def].flash(tr.piecePos(i, now, new THREE.Vector3())); sfx.block(def); stats.p[def].blocked++; }
+    else if (fate === PIECE.COLLIDED) { sfx.collide(); stats.p[tr.caster].clashed++; }
   }
   if (S?.phase === 'duel') m.shields.forEach((p, i) => shields[i].set(p));
   for (const i of [0, 1]) {
@@ -134,36 +154,53 @@ function flushPopups() {
 function enterPhase(s) {
   switch (s.phase) {
     case 'lobby':
+      victory.stop();
+      hideResults();
       clearTrains();
       for (const w of wizards) w.setState('idle');
       break;
     case 'intro':
+      victory.stop();
+      hideResults();
       clearTrains();
       for (const w of wizards) w.setState('idle');
       for (const d of directors) { d.shot = null; d.mode = ""; }   // start the duel cut straight behind each player
-      announce('Duel!', 'Cast whenever you like · ink refills on its own', '#a070ff', 3.2);
+      announce('Duel!', 'Cast whenever you like · mana flows back on its own', '#a070ff', 3.2);
+      sfx.gong();
       break;
     case 'duel':
       announce('Begin!', '', '#a070ff', 1.2);
+      sfx.begin();
+      stats = newStats();
       break;
-    case 'gameover':
+    case 'gameover': {
+      stats.end = Date.now();
+      clearTrains();
+      for (const sh of shields) sh.set(null);
+      // portraits for the results card, taken before the final spell
+      const pics = wizards.map((w) => portrait(renderer, scene, arena, w));
+      const card = () => { if (S?.phase !== 'gameover') return; showResults({ winner: s.winner, names: [name(0), name(1)], hp: S.players.map((p) => p?.hp ?? 0), pics, stats }); sfx.fanfare(); };
       if (s.winner === -1) {
         for (const w of wizards) w.setState('ko');
-        announce('Draw!', 'Tap Rematch on both phones to duel again', '#a070ff', 6);
+        sfx.ko();
+        setTimeout(card, 2600);
       } else {
-        wizards[s.winner].setState('victory');
-        wizards[s.winner ^ 1].setState('ko');
-        announce(`${name(s.winner)} wins!`, 'Tap Rematch on both phones to duel again', PLAYER_COLORS[s.winner].css, 6);
+        victory.onBack = card;
+        victory.start(s.winner);
       }
       fullCam.pos.copy(halfCams[0].pos);
       break;
+    }
   }
 }
 
 // Wizard poses follow what each player is doing right now.
 function poseWizards(now) {
-  if (S?.phase !== 'duel') return;
+  if (S?.phase !== 'duel') { castFx.charge(0, 0); castFx.charge(1, 0); return; }
   for (const i of [0, 1]) {
+    const draft = T?.draft?.[i] ?? 0;
+    if (draft > 0 && !(castFx.slots[i].charge > 0)) sfx.charge(i);
+    castFx.charge(i, draft);
     const since = (now - lastCast[i]) / 1000;
     const drafting = (T?.draft?.[i] ?? 0) > 0;
     const shielded = !!(T?.shields?.[i]);
@@ -182,7 +219,7 @@ function setMeter(el, value, max) {
 
 function updateHud() {
   if (!S) return;
-  const showHud = !!S && S.phase !== 'lobby';
+  const showHud = !!split();
   $('hud').classList.toggle('hidden', !showHud);
   document.body.classList.toggle('split', !!split());
   S.players.forEach((p, i) => {
@@ -191,7 +228,7 @@ function updateHud() {
     el.querySelector('.conn').textContent = p && !p.connected ? '⚠ wand lost' : '';
     const live = T && S.phase === 'duel';
     setMeter(el.querySelector('.hp'), live ? T.hp[i] : p?.hp ?? 0, R.HP_MAX);
-    setMeter(el.querySelector('.ink'), live ? T.ink[i] : p?.ink ?? 0, R.INK_MAX);
+    setMeter(el.querySelector('.mana'), live ? T.mana[i] : p?.mana ?? 0, R.MANA_MAX);
   });
 }
 
@@ -236,6 +273,7 @@ async function loadJoin() {
     joinLoaded = true;
   } catch { setTimeout(loadJoin, 2000); }
 }
+let lobbyCount = 0;
 function updateLobby() {
   const inLobby = !S || S.phase === 'lobby';
   $('lobby').classList.toggle('hidden', !inLobby);
@@ -243,12 +281,18 @@ function updateLobby() {
   if (!joinLoaded) loadJoin();
   if (!S) return;
   const n = S.players.filter((p) => p && p.connected).length;     // sorcerers in
+  if (n > lobbyCount) sfx.join();
+  lobbyCount = n;
   $('countN').textContent = n;
   $('count').classList.toggle('full', n === 2);
 }
 updateLobby();
 
 // ---------- host keys ----------
+// Sound starts by itself on the Pi (its kiosk browser allows autoplay); elsewhere on the first
+// key or click.
+sfx.tryAutoStart();
+for (const ev of ['keydown', 'pointerdown']) window.addEventListener(ev, () => sfx.unlock(), { once: true });
 window.addEventListener('keydown', (e) => {
   if (e.key === 'r' || e.key === 'R') net.send({ t: 'reset' });
   if (e.key === 'f' || e.key === 'F') document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen?.();
@@ -276,7 +320,18 @@ function directHalf(c, s, t, now) {
   if (c.camera.fov !== d.fov) { c.camera.fov = d.fov; c.camera.updateProjectionMatrix(); }
 }
 
+const vcam = { pos: new THREE.Vector3(), look: new THREE.Vector3(), fov: 50, shake: 0, view: '' };
 function directFull(c, t) {
+  if (victory.active) {             // the victory sequence directs its own shots
+    victory.camera(vcam);
+    c.view = vcam.view;
+    c.wantPos.copy(vcam.pos);
+    c.wantLook.copy(vcam.look);
+    if (c.camera.fov !== vcam.fov) { c.camera.fov = vcam.fov; c.camera.updateProjectionMatrix(); }
+    c.shake = Math.max(c.shake, vcam.shake);
+    return 14;
+  }
+  if (c.camera.fov !== 50) { c.camera.fov = 50; c.camera.updateProjectionMatrix(); }
   // Each mode has a fixed spot (its panorama was rendered from there) and only turns.
   if (S?.phase === 'gameover' && S.winner !== -1) {
     // in front of the winner, slowly panning across them
@@ -327,6 +382,8 @@ function frame() {
   }
   poseWizards(now);
   for (const s of shields) s.update(t, dt);
+  castFx.update(t, dt);
+  victory.update(t, dt, renderer.domElement.height);
   arena.pedestals.forEach((p, i) => p.update(t, S?.phase === 'duel' && now - lastCast[i] < 1500));
   for (const w of wizards) w.update(t, dt);
   arena.update(t);

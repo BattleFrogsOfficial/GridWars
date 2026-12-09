@@ -6,17 +6,17 @@
 #
 # Run it again whenever the Pi's IP address changes: the authority is kept, so phones that
 # already trust it keep working. Extra names or IPs can be given as arguments:
-#   tools/make-certs.sh 192.168.1.50 inkcast.local
+#   tools/make-certs.sh 192.168.1.50 sorcerers-duel.local
 set -euo pipefail
 cd "$(dirname "$0")/.."
 mkdir -p certs
 cd certs
 
 if [ ! -f ca.key ]; then
-  echo "Creating the Inkcast certificate authority (certs/ca.crt)…"
+  echo "Creating the game's certificate authority (certs/ca.crt)…"
   openssl genrsa -out ca.key 2048 2>/dev/null
   openssl req -x509 -new -key ca.key -sha256 -days 3650 -out ca.crt \
-    -subj "/CN=Inkcast Local CA/O=Inkcast" \
+    -subj "/CN=Sorcerers Duel Local CA/O=The Sorcerers Duel" \
     -addext "basicConstraints=critical,CA:TRUE" \
     -addext "keyUsage=critical,keyCertSign,cRLSign"
 fi
@@ -37,7 +37,7 @@ san="${san%,}"
 
 # iPhones reject server certificates valid for more than 825 days or without serverAuth/SAN.
 openssl genrsa -out server.key 2048 2>/dev/null
-openssl req -new -key server.key -out server.csr -subj "/CN=Inkcast"
+openssl req -new -key server.key -out server.csr -subj "/CN=The Sorcerers Duel"
 cat > server.ext <<EOF
 basicConstraints=CA:FALSE
 keyUsage=critical,digitalSignature,keyEncipherment

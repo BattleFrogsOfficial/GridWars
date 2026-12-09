@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Inkcast test bench</title>
+<title>The Sorcerer's Duel test bench</title>
 <!--SEARCH-->
 <style>
 /* VOICE: a game night, played in one browser window.
@@ -48,11 +48,11 @@ button:hover{background:#3a2566}button:focus-visible{outline:2px solid #c9a8ff;o
 </head>
 <body>
 <header>
-  <h1>Inkcast</h1>
-  <p class="help">Tap <b>Ready both</b>, then <b>Fake hands</b> on a phone. Over its picture the mouse is your right hand:
-    <b>hold click</b> to point and draw, <b>right-click</b> (or hold <b>O</b>, or tap <b>Space</b>) to open your hand and cast, release to make a fist.
+  <h1>The Sorcerer's Duel</h1>
+  <p class="help">Tap <b>Ready both</b> to start a duel. Each phone's picture is a pretend camera with fake hands: over it the mouse is your right hand.
+    <b>Hold click</b> to point and draw, <b>right-click</b> (or hold <b>O</b>, or tap <b>Space</b>) to open your hand and cast, release to make a fist.
     The left hand holds the shield: <b>Shift</b>+move or <b>W A S D</b>. <b>L</b> / <b>H</b> hide the left / right hand, <b>J</b> toggles jitter.
-    Tap <b>Hands on</b> to go back to plain mouse controls.</p>
+    Click the TV once to turn its sound on.</p>
   <div class="btns">
     <button id="readyAll" type="button">Ready both</button>
     <button id="reset" type="button">Back to lobby</button>
@@ -83,16 +83,17 @@ import { Game } from './shared/game.js';
 const frames = ['tv', 'phoneA', 'phoneB'].map((id) => document.getElementById(id));
 const conns = new Map();   // iframe window -> { role, slot, id }
 
-function post(win, msg) { try { win.postMessage({ inkcast: 'down', msg }, '*'); } catch {} }
+function post(win, msg) { try { win.postMessage({ duel: 'down', msg }, '*'); } catch {} }
 function broadcast(msg) { for (const win of conns.keys()) post(win, msg); }
 const game = new Game(broadcast);
+window.__game = game;          // for test scripts
 // Seat the phones up front so the left phone is always player 1 (crimson).
 game.join('phoneA', '');
 game.join('phoneB', '');
 
 window.addEventListener('message', (e) => {
   const frame = frames.find((f) => f.contentWindow === e.source);
-  const msg = e.data?.inkcast === 'up' ? e.data.msg : null;
+  const msg = e.data?.duel === 'up' ? e.data.msg : null;
   if (!frame || !msg || typeof msg !== 'object') return;
   if (msg.t === 'hello') {
     const conn = { role: msg.role === 'tv' ? 'tv' : 'phone', slot: -1, id: frame.id };
@@ -110,7 +111,7 @@ window.addEventListener('message', (e) => {
 
 // Screens may have loaded before this script ran: ask each one to say hello.
 for (const f of frames) {
-  const ask = () => { try { f.contentWindow.postMessage({ inkcast: 'hello?' }, '*'); } catch {} };
+  const ask = () => { try { f.contentWindow.postMessage({ duel: 'hello?' }, '*'); } catch {} };
   f.addEventListener('load', ask);
   ask();
 }

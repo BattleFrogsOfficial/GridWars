@@ -1,12 +1,12 @@
 // Authoritative real-time duel. One Game per server.
 //
 // Phases: lobby -> intro -> duel -> gameover. During the duel both players draw and cast
-// whenever they like; ink refills over time and is the only limit. Each cast becomes a train of
+// whenever they like; mana refills over time and is the only limit. Each cast becomes a train of
 // pieces (see rules.js) and every piece is resolved on its own: blocked by the defender's shield,
 // hit their hitbox, missed, or annihilated by an opposing piece in mid-air.
 
 import {
-  RULES as R, PIECE, clampToPlane, truncateStroke, drawingInk, buildPieces, arriveAfter,
+  RULES as R, PIECE, clampToPlane, truncateStroke, drawingMana, buildPieces, arriveAfter,
   pieceZ, hitsShield, hitsHitbox,
 } from '../public/shared/rules.js';
 
@@ -25,7 +25,7 @@ function cleanPoints(pts) {
 }
 
 function newPlayer(id, name) {
-  return { id, name, connected: true, ready: false, rematch: false, hp: R.HP_MAX, ink: R.INK_MAX, shield: null, draft: [] };
+  return { id, name, connected: true, ready: false, rematch: false, hp: R.HP_MAX, mana: R.MANA_MAX, shield: null, draft: [] };
 }
 
 export class Game {
@@ -117,7 +117,7 @@ export class Game {
   }
 
   startMatch() {
-    for (const p of this.players) Object.assign(p, { hp: R.HP_MAX, ink: R.INK_MAX, shield: null, draft: [], ready: false, rematch: false });
+    for (const p of this.players) Object.assign(p, { hp: R.HP_MAX, mana: R.MANA_MAX, shield: null, draft: [], ready: false, rematch: false });
     this.spells = [];
     this.winner = -1;
     this.setPhase('intro', INTRO_TIME, () => this.startDuel());
@@ -141,7 +141,7 @@ export class Game {
   // ---------- drawing and casting ----------
   addStroke(p, pts) {
     if (this.phase !== 'duel' || p.draft.length >= MAX_STROKES) return;
-    const budget = p.ink - drawingInk(p.draft);
+    const budget = p.mana - drawingMana(p.draft);
     const st = truncateStroke(cleanPoints(pts), budget);
     if (st.length) p.draft.push(st);
   }
@@ -149,14 +149,14 @@ export class Game {
   cast(slot) {
     const p = this.players[slot];
     if (this.phase !== 'duel' || !p.draft.length) return;
-    const ink = Math.min(p.ink, drawingInk(p.draft));
+    const mana = Math.min(p.mana, drawingMana(p.draft));
     const pieces = buildPieces(p.draft);
-    p.ink -= ink;
+    p.mana -= mana;
     p.draft = [];
     if (!pieces.length) return;
     const spell = {
-      id: this.nextSpellId++, caster: slot, castAt: Date.now(), ink: round3(ink),
-      per: ink * R.DAMAGE_PER_INK / pieces.length,       // each piece's share of the damage
+      id: this.nextSpellId++, caster: slot, castAt: Date.now(), mana: round3(mana),
+      per: mana * R.DAMAGE_PER_MANA / pieces.length,       // each piece's share of the damage
       pieces, fate: new Array(pieces.length).fill(PIECE.FLYING), open: pieces.length,
     };
     this.spells.push(spell);
@@ -164,7 +164,7 @@ export class Game {
   }
 
   publicSpell(s) {
-    return { id: s.id, caster: s.caster, castAt: s.castAt, ink: s.ink, pieces: s.pieces, fate: s.fate };
+    return { id: s.id, caster: s.caster, castAt: s.castAt, mana: s.mana, pieces: s.pieces, fate: s.fate };
   }
 
   // ---------- the real-time loop ----------
@@ -174,7 +174,7 @@ export class Game {
     this.lastTick = now;
     const events = [];
 
-    for (const p of this.players) p.ink = Math.min(R.INK_MAX, p.ink + R.INK_REGEN_PER_SEC * dt);
+    for (const p of this.players) p.mana = Math.min(R.MANA_MAX, p.mana + R.MANA_REGEN_PER_SEC * dt);
 
     this.collide(prev, now, events);
 
@@ -196,10 +196,10 @@ export class Game {
 
     this.broadcast({
       t: 'tick', now,
-      ink: this.players.map((p) => round3(p.ink)),
+      mana: this.players.map((p) => round3(p.mana)),
       hp: this.players.map((p) => round3(Math.max(0, p.hp))),
       shields: this.players.map((p) => p.shield),
-      draft: this.players.map((p) => round3(drawingInk(p.draft))),
+      draft: this.players.map((p) => round3(drawingMana(p.draft))),
       ev: events,
     });
 
@@ -265,7 +265,7 @@ export class Game {
       winner: this.winner,
       players: this.players.map((p) => p && {
         name: p.name, connected: p.connected, ready: p.ready, rematch: p.rematch,
-        hp: round3(Math.max(0, p.hp)), ink: round3(p.ink), shield: p.shield, draft: round3(drawingInk(p.draft)),
+        hp: round3(Math.max(0, p.hp)), mana: round3(p.mana), shield: p.shield, draft: round3(drawingMana(p.draft)),
       }),
       spells: this.spells.map((s) => this.publicSpell(s)),
     };

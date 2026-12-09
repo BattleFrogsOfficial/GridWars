@@ -1,14 +1,14 @@
-# systemd unit: runs the Inkcast server at boot.
-# Install:  sudo cp pi/inkcast.service /etc/systemd/system/ && sudo systemctl enable --now inkcast
+# systemd unit: runs The Sorcerer's Duel server at boot.
+# Install:  sudo cp pi/sorcerers-duel.service /etc/systemd/system/ && sudo systemctl enable --now sorcerers-duel
 # Edit User and WorkingDirectory if your user or checkout path differ.
 [Unit]
-Description=Inkcast game server
+Description=The Sorcerer's Duel game server
 After=network-online.target
 Wants=network-online.target
 
 [Service]
 User=pi
-WorkingDirectory=/home/pi/inkcast
+WorkingDirectory=/home/pi/sorcerers-duel
 ExecStart=/usr/bin/node server/server.js
 Restart=always
 Environment=PORT=3000

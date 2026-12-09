@@ -39,6 +39,8 @@ export function createAudio({ volume = 0.8 } = {}) {
   const A = {
     get ready() { return !!ac && ac.state === 'running'; },
     get now() { return ac ? ac.currentTime : 0; },
+    // the raw parts, for sounds built by hand (the TV's ambience)
+    raw: () => (init() ? { ac, master, verb, noiseBuf } : null),
     unlock() { if (init() && ac.state === 'suspended') ac.resume().catch(() => {}); },
     // try to start without a gesture (works where autoplay is allowed, e.g. the Pi kiosk)
     tryAutoStart() { if (init() && ac.state === 'suspended') ac.resume().catch(() => {}); },

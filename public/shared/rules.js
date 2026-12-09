@@ -1,4 +1,4 @@
-// Shared rules: imported by the server (authoritative), the phones (live ink meter, drawing)
+// Shared rules: imported by the server (authoritative), the phones (live mana meter, drawing)
 // and the TV (rendering). All tuning lives here.
 //
 // Coordinates: the "arena plane" is a vertical slice across the duel lane, in world units
@@ -12,13 +12,13 @@ export const RULES = {
   PLANE_H: 4.4,
   PLANE_Y0: -0.4,            // bottom edge of the canvas, slightly below the pedestal top
 
-  // Ink / health
-  INK_MAX: 100,              // full tank
-  INK_REGEN_PER_SEC: 6,      // ink refills steadily over time (empty to full in about 17 s)
+  // Mana / health
+  MANA_MAX: 100,              // full tank
+  MANA_REGEN_PER_SEC: 6,      // mana refills steadily over time (empty to full in about 17 s)
   HP_MAX: 60,
-  INK_PER_UNIT: 3.5,         // ink spent per world unit of stroke (100 ink ≈ 28 units of line)
-  INK_PER_DOT: 0.5,          // minimum cost of a single dot
-  DAMAGE_PER_INK: 1.0,       // a spell's damage = its ink; each piece carries an equal share
+  MANA_PER_UNIT: 3.5,         // mana spent per world unit of stroke (100 mana ≈ 28 units of line)
+  MANA_PER_DOT: 0.5,          // minimum cost of a single dot
+  DAMAGE_PER_MANA: 1.0,       // a spell's damage = its mana; each piece carries an equal share
 
   // Spells
   SPELL_RADIUS: 0.09,
@@ -64,13 +64,13 @@ export function strokeLength(pts) {
   return len;
 }
 
-export function strokeInk(pts) {
+export function strokeMana(pts) {
   if (!pts.length) return 0;
-  return Math.max(RULES.INK_PER_DOT, strokeLength(pts) * RULES.INK_PER_UNIT);
+  return Math.max(RULES.MANA_PER_DOT, strokeLength(pts) * RULES.MANA_PER_UNIT);
 }
 
-export function drawingInk(strokes) {
-  return strokes.reduce((s, st) => s + strokeInk(st), 0);
+export function drawingMana(strokes) {
+  return strokes.reduce((s, st) => s + strokeMana(st), 0);
 }
 
 export function clampToPlane(p) {
@@ -81,10 +81,10 @@ export function clampToPlane(p) {
   ];
 }
 
-// Cut a stroke so it costs at most `budget` ink. Returns [] if not even a dot is affordable.
+// Cut a stroke so it costs at most `budget` mana. Returns [] if not even a dot is affordable.
 export function truncateStroke(pts, budget) {
-  if (!pts.length || budget < RULES.INK_PER_DOT) return [];
-  const maxLen = budget / RULES.INK_PER_UNIT;
+  if (!pts.length || budget < RULES.MANA_PER_DOT) return [];
+  const maxLen = budget / RULES.MANA_PER_UNIT;
   const out = [pts[0]];
   let len = 0;
   for (let i = 1; i < pts.length; i++) {
@@ -126,7 +126,7 @@ export function resample(pts, spacing = RULES.SAMPLE_SPACING) {
 // train departs: piece i leaves at launchAt + s / SPELL_SPEED, so each piece follows the one
 // drawn before it down the same track, keeping its own x/y offset.
 
-// Build the pieces of a spell from its (already ink-checked) strokes.
+// Build the pieces of a spell from its (already mana-checked) strokes.
 export function buildPieces(strokes) {
   const pieces = [];
   let s = 0;

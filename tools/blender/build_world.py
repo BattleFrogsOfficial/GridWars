@@ -1,4 +1,4 @@
-# Renders Inkcast's distant world as pre-rendered panoramas, the way late-90s CGI games did it.
+# Renders The Sorcerer's Duel's distant world as pre-rendered panoramas, the way late-90s CGI games did it.
 #
 #   blender --background --factory-startup --python tools/blender/build_world.py -- [views…] [--quick]
 #

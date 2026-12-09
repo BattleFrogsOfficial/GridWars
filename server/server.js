@@ -1,4 +1,4 @@
-// Inkcast server: serves the TV page (/tv) and the phone page, and runs the duel over WebSockets.
+// The Sorcerer's Duel server: serves the TV page (/tv) and the phone page, and runs the duel over WebSockets.
 // Run on the Raspberry Pi with `npm start`; open http://localhost:3000/tv on the Pi's browser.
 //
 // Phones only allow the camera on HTTPS. If certs/server.crt exists (make it with
@@ -147,7 +147,7 @@ setInterval(() => {
 }, 5000);
 
 server.listen(PORT, () => {
-  console.log(`Inkcast running.\n  TV:     http://localhost:${PORT}/tv\n  Phones: http://${lanAddress()}:${PORT}/`);
+  console.log(`The Sorcerer's Duel is running.\n  TV:     http://localhost:${PORT}/tv\n  Phones: http://${lanAddress()}:${PORT}/`);
   if (!TLS) console.log('  No certificates: phones get touch controls only. Run tools/make-certs.sh for camera mode.');
 });
 secureServer?.listen(HTTPS_PORT, () => {

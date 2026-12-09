@@ -10,6 +10,8 @@ import { glowTexture, addRim } from './scene.js';
 import { model, applyMaterials } from './models.js';
 
 const HIT_RED = new THREE.Color(1, 0.15, 0.1);
+const CHAR = new THREE.Color(0.05, 0.045, 0.045);
+const EMBER = new THREE.Color(1, 0.3, 0.05);
 const ORB_GLOW = glowTexture(64);
 
 export class Wizard {
@@ -71,11 +73,14 @@ export class Wizard {
     this.x = 0;
     this.targetX = 0;
     this.focus = 0;          // casting intensity
+    this.charred = 0;        // 0..1, set by the victory sequence
+    this.crumble = 0;        // 0..1, set by the victory sequence
+    this.orbColor = c.glow;
     this.tmp = new THREE.Vector3();
   }
 
   setState(s) { if (s !== this.state) { this.state = s; this.stateT = 0; } }
-  hit(strength) { this.flash = 1; this.knock = Math.min(1, 0.3 + strength); }
+  hit(strength) { if (!(strength >= 0)) return; this.flash = 1; this.knock = Math.min(1, 0.3 + strength); }
 
   orbWorld(out = new THREE.Vector3()) { return this.orb.getWorldPosition(out); }
 
@@ -86,7 +91,7 @@ export class Wizard {
 
     // arm poses (rotation.x on pivots: negative raises arm forward)
     let rX = 0.15, rZ = 0.18, lX = 0.1, lZ = -0.2;
-    const casting = st === 'conjure' || st === 'summon';
+    const casting = st === 'conjure' || st === 'summon' || st === 'finale' || st === 'unleash';
     if (st === 'conjure') {        // scribbling motion
       rX = -1.1 + Math.sin(t * 9) * 0.25; rZ = 0.3 + Math.cos(t * 7) * 0.25;
       lX = -0.5; lZ = -0.4;
@@ -101,6 +106,11 @@ export class Wizard {
       rX = -0.9; rZ = 0.6; lX = -1.2; lZ = -0.7;
     } else if (st === 'victory') {
       rX = -2.8 + Math.sin(t * 6) * 0.2; rZ = 0.2; lX = -0.2; lZ = -0.9;
+    } else if (st === 'finale') {    // gathering the final spell: both arms raised high, trembling
+      rX = -2.9 + Math.sin(t * 17) * 0.05; rZ = 0.15; lX = -2.6 + Math.sin(t * 13) * 0.06; lZ = -0.5;
+    } else if (st === 'unleash') {   // thrusting it at the rival
+      const k = Math.min(1, this.stateT * 6);
+      rX = -2.9 + 1.4 * k; rZ = 0.05; lX = -2.6 + 1.3 * k; lZ = -0.35;
     }
     const ease = Math.min(1, dt * 10);
     const ar = this.armR.pivot.rotation, al = this.armL.pivot.rotation;
@@ -118,10 +128,18 @@ export class Wizard {
     this.flash = Math.max(0, this.flash - dt * 2.2);
     this.knock = Math.max(0, this.knock - dt * 1.6);
     for (const m of this.mats) {
-      if (!m.userData.e) m.userData.e = { c: m.emissive.clone(), i: m.emissiveIntensity };
+      if (!m.userData.e) m.userData.e = { c: m.emissive.clone(), i: m.emissiveIntensity, col: m.color.clone() };
       m.emissive.copy(m.userData.e.c).lerp(HIT_RED, this.flash);
       m.emissiveIntensity = m.userData.e.i + this.flash * 1.2;
+      // charred by the final spell: black as coal, with embers glowing through
+      m.color.copy(m.userData.e.col).lerp(CHAR, this.charred);
+      if (this.charred > 0) { m.emissive.lerp(EMBER, this.charred * (0.35 + 0.25 * Math.sin(t * 9 + m.id))); m.emissiveIntensity = Math.max(m.emissiveIntensity, this.charred * 0.8); }
     }
+    this.orbMat.color.set(this.charred > 0.5 ? 0x222222 : this.orbColor);
+    this.orbGlow.visible = this.charred < 0.5;
+    // crumbling to ash: sinks into a heap from the top down
+    this.root.scale.set(1 + this.crumble * 0.25, Math.max(0.001, 1 - this.crumble), 1 + this.crumble * 0.25);
+    this.root.visible = this.crumble < 0.999;
 
     if (st === 'ko') this.dead = Math.min(1, this.dead + dt * 0.9);
     else this.dead = Math.max(0, this.dead - dt * 2);

@@ -4,14 +4,14 @@ export function connect({ hello, onMessage, onStatus }) {
   const net = {
     offset: 0,
     serverNow: () => Date.now(),
-    send(msg) { parent.postMessage({ inkcast: 'up', msg }, '*'); },
+    send(msg) { parent.postMessage({ duel: 'up', msg }, '*'); },
     close() {},
   };
   window.addEventListener('message', (e) => {
     if (e.source !== parent) return;
     const d = e.data;
-    if (d?.inkcast === 'down') onMessage(d.msg);
-    else if (d?.inkcast === 'hello?') net.send(hello());
+    if (d?.duel === 'down') onMessage(d.msg);
+    else if (d?.duel === 'hello?') net.send(hello());
   });
   onStatus?.(true);
   net.send(hello());

@@ -5,7 +5,7 @@
 
 import { connect } from '/shared/net.js';
 import {
-  RULES as R, PIECE, canvasToPlane, planeToCanvas, strokeInk, drawingInk, truncateStroke, clampToPlane,
+  RULES as R, PIECE, canvasToPlane, planeToCanvas, strokeMana, drawingMana, truncateStroke, clampToPlane,
   pieceTravel, LANE_TRAVEL, PLAYER_COLORS,
 } from '/shared/rules.js';
 import { sfx } from './sfx.js';
@@ -61,7 +61,7 @@ function onMessage(m) {
 
 const me = () => (S && slot >= 0 ? S.players[slot] : null);
 const dueling = () => S && S.phase === 'duel' && slot >= 0;
-const myMana = () => (T && slot >= 0 ? T.ink[slot] : me()?.ink ?? 0);
+const myMana = () => (T && slot >= 0 ? T.mana[slot] : me()?.mana ?? 0);
 const myHp = () => (T && slot >= 0 && S?.phase === 'duel' ? T.hp[slot] : me()?.hp ?? R.HP_MAX);
 
 function onState(s) {
@@ -85,7 +85,7 @@ const wand = {
   // Pen: start, extend and finish a stroke. Points are plane coordinates.
   penDown(p) {
     if (!dueling() || current) return;
-    if (available() < R.INK_PER_DOT) { flashEmpty(); return; }
+    if (available() < R.MANA_PER_DOT) { flashEmpty(); return; }
     current = [clampToPlane(p)];
     sfx.drawStart();
   },
@@ -94,7 +94,7 @@ const wand = {
     p = clampToPlane(p);
     const last = current[current.length - 1];
     if (Math.hypot(p[0] - last[0], p[1] - last[1]) < 0.015) return;
-    const budget = available() + strokeInk(current);
+    const budget = available() + strokeMana(current);
     const next = truncateStroke([...current, p], budget);
     if (next.length <= current.length) { flashEmpty(); return; }
     current.push(next[next.length - 1]);
@@ -126,7 +126,7 @@ const wand = {
 
 // Mana left for drawing: the pool minus what is drawn but not yet cast.
 function available() {
-  return Math.max(0, myMana() - drawingInk(myStrokes) - (current ? strokeInk(current) : 0));
+  return Math.max(0, myMana() - drawingMana(myStrokes) - (current ? strokeMana(current) : 0));
 }
 
 // Shield position goes to the server ~20 times a second, only when it changed.
@@ -504,10 +504,10 @@ function updateBars() {
   const p = me();
   if (!p) return;
   const avail = available(), mana = myMana();
-  $('manaFill').style.width = (100 * avail / R.INK_MAX) + '%';
-  $('manaBound').style.left = (100 * avail / R.INK_MAX) + '%';
-  $('manaBound').style.width = (100 * Math.max(0, mana - avail) / R.INK_MAX) + '%';
-  $('manaBar').classList.toggle('empty', avail < R.INK_PER_DOT);
+  $('manaFill').style.width = (100 * avail / R.MANA_MAX) + '%';
+  $('manaBound').style.left = (100 * avail / R.MANA_MAX) + '%';
+  $('manaBound').style.width = (100 * Math.max(0, mana - avail) / R.MANA_MAX) + '%';
+  $('manaBar').classList.toggle('empty', avail < R.MANA_PER_DOT);
   const hp = Math.max(0, myHp());
   const pct = (100 * hp / R.HP_MAX) + '%';
   $('hpFill').style.width = pct;
@@ -536,3 +536,6 @@ requestAnimationFrame(frame);
 // Keep the screen awake where supported (needs HTTPS on most browsers; harmless otherwise).
 async function wake() { try { await navigator.wakeLock?.request('screen'); } catch {} }
 document.addEventListener('pointerdown', wake, { once: true });
+
+// for the test scripts
+window.__phone = { wand, get strokes() { return myStrokes; }, get state() { return S; }, get camMode() { return camMode; }, get skeleton() { return skeleton; } };

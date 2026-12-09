@@ -1,5 +1,5 @@
 {
-  "name": "inkcast",
+  "name": "sorcerers-duel",
   "version": "0.1.0",
   "description": "1v1 drawn-spell sorcerer duel. A Raspberry Pi hosts the game and drives the TV; two phones are the wands.",
   "type": "module",

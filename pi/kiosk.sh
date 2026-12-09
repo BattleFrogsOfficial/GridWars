@@ -5,4 +5,4 @@ until curl -s -o /dev/null http://localhost:3000/tv; do sleep 1; done
 BROWSER=$(command -v chromium-browser || command -v chromium)
 exec "$BROWSER" --kiosk --noerrdialogs --disable-infobars --no-first-run \
   --autoplay-policy=no-user-gesture-required --check-for-update-interval=31536000 \
-  "http://localhost:3000/tv${INKCAST_QUERY:-}"
+  "http://localhost:3000/tv${DUEL_QUERY:-${INKCAST_QUERY:-}}"

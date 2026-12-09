@@ -1,4 +1,4 @@
-# Builds Inkcast's 3D models in Blender and exports them as .glb files for the TV.
+# Builds The Sorcerer's Duel's 3D models in Blender and exports them as .glb files for the TV.
 #
 #   blender --background --factory-startup --python tools/blender/build_models.py -- [out_dir] [names…]
 #
