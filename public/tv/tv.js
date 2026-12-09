@@ -180,8 +180,8 @@ function enterPhase(s) {
       clearTrains();
       for (const sh of shields) sh.set(null);
       // portraits for the results card, taken before the final spell
-      // (the casting sigils and light columns would stand in front of the faces: hide them for the pictures)
-      const fxParts = castFx.slots.flatMap((sl) => [sl.front, sl.floor, sl.column]);
+      // (the casting sigils, light columns and fading shields would stand in front of the faces: hide them for the pictures)
+      const fxParts = [...castFx.slots.flatMap((sl) => [sl.front, sl.floor, sl.column]), ...shields.map((sh) => sh.group)];
       const fxWas = fxParts.map((o) => o.visible);
       fxParts.forEach((o) => (o.visible = false));
       const pics = wizards.map((w) => portrait(renderer, scene, arena, w));
