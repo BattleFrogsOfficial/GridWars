@@ -8,11 +8,14 @@
 # already trust it keep working. Extra names or IPs can be given as arguments:
 #   tools/make-certs.sh 192.168.1.50 sorcerers-duel.local
 set -euo pipefail
+# Git Bash / MSYS on Windows rewrites arguments that look like Unix paths, which mangles the
+# certificate names below ("/CN=…" became "C:/Program Files/Git/CN=…"): turn that off.
+export MSYS_NO_PATHCONV=1 MSYS2_ARG_CONV_EXCL='*'
 cd "$(dirname "$0")/.."
 mkdir -p certs
 cd certs
 
-if [ ! -f ca.key ]; then
+if [ ! -f ca.key ] || [ ! -f ca.crt ]; then     # (also redo a half-made authority from a failed run)
   echo "Creating the game's certificate authority (certs/ca.crt)…"
   openssl genrsa -out ca.key 2048 2>/dev/null
   openssl req -x509 -new -key ca.key -sha256 -days 3650 -out ca.crt \
