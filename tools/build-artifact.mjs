@@ -23,32 +23,37 @@ function must(text, from, to) {
 }
 const relImports = (t) => t.replaceAll("from '/shared/", "from '../shared/");
 
-for (const f of ['scene.js', 'wizard.js', 'spell.js', 'textures.js', 'models.js', 'title.js']) write(`tv/${f}`, relImports(read(`public/tv/${f}`)));
+for (const f of ['scene.js', 'wizard.js', 'spell.js', 'textures.js', 'title.js', 'glb.js']) write(`tv/${f}`, relImports(read(`public/tv/${f}`)));
+write('tv/models.js', must(relImports(read('public/tv/models.js')), '`${n}.glb`', '`${n}.json`'));
 // The Blender-made models and the pre-rendered world (binary files, copied as they are)
 const copyDir = (dir, keep) => {
   fs.mkdirSync(path.join(OUT, dir), { recursive: true });
   for (const f of fs.readdirSync(path.join(SRC, dir)).filter(keep)) fs.copyFileSync(path.join(SRC, dir, f), path.join(OUT, dir, f));
 };
-copyDir('tv/models', (n) => ['wizard.glb', 'tower.glb', 'title.glb'].includes(n));
-copyDir('tv/fonts', (n) => /\.(ttf|txt)$/.test(n));
+// The models as glTF JSON with the buffer embedded (.json: the artifact host doesn't serve .glb)
+for (const n of ['wizard', 'tower', 'title']) {
+  const glb = fs.readFileSync(path.join(SRC, 'tv', 'models', `${n}.glb`));
+  const jl = glb.readUInt32LE(12), json = JSON.parse(glb.subarray(20, 20 + jl).toString('utf8'));
+  const bl = glb.readUInt32LE(20 + jl), bin = glb.subarray(28 + jl, 28 + jl + bl);
+  json.buffers = [{ byteLength: bin.length, uri: 'data:application/octet-stream;base64,' + bin.toString('base64') }];
+  write(`tv/models/${n}.json`, JSON.stringify(json));
+}
+// (the Cinzel web font is not shipped in the bench: the page text falls back to Georgia)
 copyDir('tv/world', (n) => /\.(webp|json)$/.test(n));
 write('tv/tv.js', must(relImports(read('public/tv/tv.js')), "fetch('/api/join')", "fetch('join.json')"));
-write('tv/tv.css', must(read('public/tv/tv.css'), ' cursor: none;', ''));
+write('tv/tv.css', must(must(read('public/tv/tv.css'), ' cursor: none;', ''), "src: url('fonts/Cinzel.ttf') format('truetype');", "src: local('Cinzel');"));
 write('phone/phone.js', relImports(read('public/phone/phone.js')));
 write('phone/phone.css', read('public/phone/phone.css'));
 // Fake hands drive the real tracker; the camera module (hands.js, MediaPipe) is not shipped.
 for (const f of ['tracker.js', 'handpose.js', 'fakehands.js']) write(`phone/${f}`, read(`public/phone/${f}`));
 for (const f of ['three.module.js', 'three.core.js']) write(`vendor/three/${f}`, read(`node_modules/three/build/${f}`));
 write('vendor/three/LICENSE', read('node_modules/three/LICENSE'));
-// GLTFLoader and what it imports
-for (const f of ['loaders/GLTFLoader.js', 'utils/BufferGeometryUtils.js', 'utils/SkeletonUtils.js']) write(`vendor/three/addons/${f}`, read(`node_modules/three/examples/jsm/${f}`));
 write('shared/rules.js', read('public/shared/rules.js'));
 write('shared/net.js', read('tools/artifact/net.js'));
 write('shared/game.js', must(read('server/game.js'), "'../public/shared/rules.js'", "'./rules.js'"));
 
 let tv = read('public/tv/index.html');
 tv = must(tv, '"/vendor/three/three.module.js"', `"${THREE_URL}"`);
-tv = must(tv, '"/vendor/three/addons/"', '"./vendor/three/addons/"');
 tv = must(tv, 'href="/tv/tv.css"', 'href="tv/tv.css"');
 tv = must(tv, 'src="/tv/tv.js"', 'src="tv/tv.js"');
 tv = must(tv, '</title>', `</title>\n  ${SEARCH}`);

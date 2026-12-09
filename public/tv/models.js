@@ -4,7 +4,7 @@
 // world beyond the towers into panoramas.)
 
 import * as THREE from 'three';
-import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import { loadGLB } from './glb.js';
 
 export const MODEL_NAMES = ['wizard', 'tower', 'title'];
 
@@ -13,8 +13,7 @@ let models = null;
 // Load every model once (top-level await in tv.js). Each entry is the glTF's scene graph.
 export async function loadModels(base = new URL('./models/', import.meta.url)) {
   if (models) return models;
-  const loader = new GLTFLoader();
-  const list = await Promise.all(MODEL_NAMES.map((n) => loader.loadAsync(new URL(`${n}.glb`, base).href)));
+  const list = await Promise.all(MODEL_NAMES.map((n) => loadGLB(new URL(`${n}.glb`, base).href)));
   models = Object.fromEntries(MODEL_NAMES.map((n, i) => [n, list[i].scene]));
   return models;
 }

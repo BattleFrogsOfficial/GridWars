@@ -19,7 +19,6 @@ import { Game } from './game.js';
 const ROOT = path.dirname(path.dirname(fileURLToPath(import.meta.url)));
 const PUBLIC = path.join(ROOT, 'public');
 const THREE = path.join(ROOT, 'node_modules', 'three', 'build');
-const THREE_ADDONS = path.join(ROOT, 'node_modules', 'three', 'examples', 'jsm');
 const MEDIAPIPE = path.join(ROOT, 'node_modules', '@mediapipe', 'tasks-vision');
 const MODELS = path.join(ROOT, 'models');
 const PORT = +process.env.PORT || 3000;
@@ -80,7 +79,6 @@ async function handleRequest(req, res) {
     res.writeHead(200, { 'content-type': 'application/json', 'cache-control': 'no-cache' });
     return res.end(JSON.stringify({ url: joinUrl, svg }));
   }
-  if (p.startsWith('/vendor/three/addons/')) return serveFile(res, THREE_ADDONS, p.slice('/vendor/three/addons/'.length));
   if (p.startsWith('/vendor/three/')) return serveFile(res, THREE, p.slice('/vendor/three/'.length));
   if (p === '/vendor/mediapipe/vision_bundle.mjs') return serveFile(res, MEDIAPIPE, 'vision_bundle.mjs', 'max-age=86400');
   if (p.startsWith('/vendor/mediapipe/wasm/')) return serveFile(res, MEDIAPIPE, p.slice('/vendor/mediapipe/'.length), 'max-age=86400');
