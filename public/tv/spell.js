@@ -170,13 +170,3 @@ export class ShieldDisc {
     this.runes.rotation.z = t * 0.8;
   }
 }
-
-// Faint outline of each player's hitbox, so players learn what they must protect.
-export function hitboxFrame(slot) {
-  const H = R.HITBOX;
-  const geo = new THREE.EdgesGeometry(new THREE.BoxGeometry(H.halfW * 2, H.top - H.bottom, 0.5));
-  const mat = new THREE.LineBasicMaterial({ color: PLAYER_COLORS[slot].hex, transparent: true, opacity: 0.28, depthWrite: false });
-  const box = new THREE.LineSegments(geo, mat);
-  box.position.set(0, (H.top + H.bottom) / 2, playerZ(slot));
-  return box;
-}

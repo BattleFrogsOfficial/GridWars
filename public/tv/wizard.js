@@ -74,17 +74,6 @@ export class Wizard {
     this.tmp = new THREE.Vector3();
   }
 
-  // Seen from behind in its own player's view, the wizard turns see-through so it hides nothing.
-  setGhost(on) {
-    if (this.ghost === on) return;
-    this.ghost = on;
-    for (const m of [...this.mats, ...this.extraMats, this.orbMat]) {
-      m.transparent = true;            // fixed, so toggling never needs a shader rebuild
-      m.opacity = on ? 0.35 : 1;
-      m.depthWrite = !on;
-    }
-  }
-
   setState(s) { if (s !== this.state) { this.state = s; this.stateT = 0; } }
   hit(strength) { this.flash = 1; this.knock = Math.min(1, 0.3 + strength); }
 
@@ -123,7 +112,7 @@ export class Wizard {
     const pulse = 1 + this.focus * (0.6 + 0.4 * Math.sin(t * 12));
     this.orb.scale.setScalar(pulse);
     this.orbGlow.scale.setScalar(0.7 + this.focus * 1.1);
-    this.orbGlow.material.opacity = (0.55 + this.focus * 0.4) * (this.ghost ? 0.4 : 1);
+    this.orbGlow.material.opacity = 0.55 + this.focus * 0.4;
 
     // reactions
     this.flash = Math.max(0, this.flash - dt * 2.2);

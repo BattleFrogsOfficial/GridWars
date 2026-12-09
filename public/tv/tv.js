@@ -9,7 +9,7 @@ import { buildArena, Particles } from './scene.js';
 import { Wizard } from './wizard.js';
 import { loadModels } from './models.js';
 import { Title } from './title.js';
-import { SpellTrain, ShieldDisc, hitboxFrame } from './spell.js';
+import { SpellTrain, ShieldDisc } from './spell.js';
 
 const $ = (id) => document.getElementById(id);
 const params = new URLSearchParams(location.search);
@@ -29,11 +29,9 @@ const title = new Title();
 const wizards = [new Wizard(0), new Wizard(1)];
 for (const w of wizards) {
   scene.add(w.root);
-  w.setGhost(false);
   w.root.traverse((o) => { if (o.isMesh) o.castShadow = true; });
 }
 const shields = [0, 1].map((s) => new ShieldDisc(scene, particles, s));
-for (const s of [0, 1]) scene.add(hitboxFrame(s));
 
 // One camera per half plus a full-screen one; each eases toward a wanted pose.
 function makeCam(fov) {
@@ -326,10 +324,8 @@ function frame() {
       const x = s * Math.floor(W / 2), w = s ? W - Math.floor(W / 2) : Math.floor(W / 2);
       renderer.setViewport(x, 0, w, H);
       renderer.setScissor(x, 0, w, H);
-      wizards[s].setGhost(true);
       arena.setView(c.view, c.camera);
       renderer.render(scene, c.camera);
-      wizards[s].setGhost(false);
     });
     renderer.setScissorTest(false);
   } else {
