@@ -116,7 +116,8 @@ export function showResults({ winner, names, hp, pics, stats }) {
     [a.biggest, 'Biggest spell', b.biggest],
   ];
   $('#resStats').innerHTML = rows.map(([x, k, y]) => {
-    const better = typeof x === 'number' && typeof y === 'number' && x !== y ? (x > y ? 0 : 1) : -1;
+    const nx = parseFloat(x), ny = parseFloat(y);          // '59%' compares as 59; '—' never wins
+    const better = Number.isFinite(nx) && Number.isFinite(ny) && nx !== ny ? (nx > ny ? 0 : 1) : -1;
     return `<tr><td class="${better === 0 ? 'best' : ''}">${x}</td><th>${k}</th><td class="${better === 1 ? 'best' : ''}">${y}</td></tr>`;
   }).join('') + `<tr class="time"><th colspan="3">Duel lasted ${mmss}</th></tr>`;
   const seed = Math.floor(stats.start / 1000) + a.casts * 7 + b.casts * 13;
