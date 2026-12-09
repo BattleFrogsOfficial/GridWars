@@ -157,7 +157,7 @@ pad.addEventListener('contextmenu', (e) => e.preventDefault());
 const keys = new Set();
 const SHIELD_KEYS = { w: [0, 1], arrowup: [0, 1], s: [0, -1], arrowdown: [0, -1], a: [-1, 0], arrowleft: [-1, 0], d: [1, 0], arrowright: [1, 0] };
 window.addEventListener('keydown', (e) => {
-  if (e.target.tagName === 'INPUT' || !dueling()) return;
+  if (e.target.tagName === 'INPUT' || !dueling() || camMode) return;   // camera mode has its own keys
   const k = e.key.toLowerCase();
   if (k === ' ' || k === 'enter') { e.preventDefault(); if (!e.repeat) wand.cast(); }
   else if (k === 'c') wand.clear();
@@ -176,11 +176,15 @@ function keyboardShield(dt) {
 }
 
 // ---------- camera mode ----------
+// ?fakehands swaps the camera for mouse-driven fake hands (test bench); same tracker, same rules.
 let hands = null;
-const canUseCamera = !!(navigator.mediaDevices?.getUserMedia) && window.isSecureContext && window.self === window.top;
+const FAKE = new URLSearchParams(location.search).has('fakehands');
+const canUseCamera = FAKE || (!!(navigator.mediaDevices?.getUserMedia) && window.isSecureContext && window.self === window.top);
+const CAM_LABEL = FAKE ? 'Fake hands' : 'Use camera';
+$('camBtn').textContent = CAM_LABEL;
 $('camBtn').classList.toggle('hidden', !canUseCamera);
 // On plain HTTP the camera is blocked; if the game box offers HTTPS, point to its setup page.
-if (!canUseCamera && !window.isSecureContext && window.self === window.top) {
+if (!FAKE && !canUseCamera && !window.isSecureContext && window.self === window.top) {
   fetch('/api/info').then((r) => r.json()).then((info) => {
     if (!info.https) return;
     $('camBtn').textContent = 'Camera setup';
@@ -191,15 +195,17 @@ if (!canUseCamera && !window.isSecureContext && window.self === window.top) {
 $('camBtn').onclick = async () => {
   if (camMode) { hands?.stop(); hands = null; setCamMode(false); return; }
   $('camBtn').disabled = true;
-  $('camBtn').textContent = 'Starting camera…';
+  $('camBtn').textContent = FAKE ? 'Starting…' : 'Starting camera…';
   try {
-    const mod = await import('./hands.js');
-    hands = await mod.startHands({
+    const opts = {
       video: $('cam'),
+      canvas: $('fakeCam'),
+      surface: pad,
       wand,
       toPlane: (u, v) => canvasToPlane(slot, u, v),     // u,v: position in the mirrored square preview
       onInfo: (txt) => { $('camInfo').textContent = txt; },
-    });
+    };
+    hands = FAKE ? await (await import('./fakehands.js')).startFakeHands(opts) : await (await import('./hands.js')).startHands(opts);
     setCamMode(true);
   } catch (err) {
     console.error(err);
@@ -212,10 +218,11 @@ $('camBtn').onclick = async () => {
 function setCamMode(on, keepHint = false) {
   camMode = on;
   current = null;
-  $('cam').classList.toggle('hidden', !on);
+  $(FAKE ? 'fakeCam' : 'cam').classList.toggle('hidden', !on);
+  $('canvasWrap').classList.toggle('cam', on);
   $('hands').classList.toggle('hidden', !on);
   $('camBtn').classList.toggle('on', on);
-  $('camBtn').textContent = on ? 'Camera on' : 'Use camera';
+  $('camBtn').textContent = on ? (FAKE ? 'Hands on' : 'Camera on') : CAM_LABEL;
   if (!on) { cursor = null; if (dueling()) wand.setShield(shield || [0, 1.3]); }
   render(keepHint);
 }
@@ -310,7 +317,9 @@ function render(keepHint = false) {
   show('endCtl', S.phase === 'gameover');
   $('rematchBtn').disabled = !!p.rematch;
   if (!keepHint) {
-    $('hint').textContent = camMode
+    $('hint').textContent = camMode && FAKE
+      ? 'Mouse = right hand · hold click: point (draw) · right-click / O: open (cast) · Shift+move or W A S D: left hand (shield) · L / H hide a hand'
+      : camMode
       ? 'Point your right index finger to draw · open your hand to cast · hold up your left hand to shield'
       : (matchMedia('(pointer: coarse)').matches
         ? 'One finger draws · a second finger holds the shield · Cast! to fire'

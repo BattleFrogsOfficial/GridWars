@@ -23,7 +23,7 @@ h1{margin:0;font:italic 700 32px/1.05 Georgia,"Times New Roman",serif;letter-spa
 .btns{display:flex;gap:8px;flex-wrap:wrap}
 button{font:inherit;font-weight:700;color:var(--ink);background:#2a1a4a;border:1px solid #ffffff33;border-radius:10px;padding:0 16px;min-height:44px;cursor:pointer}
 button:hover{background:#3a2566}button:focus-visible{outline:2px solid #c9a8ff;outline-offset:2px}
-.room{display:grid;grid-template-columns:minmax(0,300px) minmax(0,1fr) minmax(0,300px);gap:clamp(12px,2vw,28px);align-items:center;
+.room{display:grid;grid-template-columns:minmax(0,340px) minmax(0,1fr) minmax(0,340px);gap:clamp(12px,2vw,28px);align-items:center;
   padding:10px max(2vw,14px) 24px;max-width:1700px;margin:0 auto}
 .tv{order:2}.ph0{order:1}.ph1{order:3}
 .tvbox{position:relative;border-radius:14px;padding:10px;background:linear-gradient(#1b1726,#0c0a12);box-shadow:0 0 0 1px #ffffff14,0 30px 60px #0009,0 0 80px #5a2ca833}
@@ -33,9 +33,9 @@ button:hover{background:#3a2566}button:focus-visible{outline:2px solid #c9a8ff;o
 .label{display:flex;align-items:center;gap:8px;font-weight:700}
 .dot{width:12px;height:12px;border-radius:50%}
 .ph0 .dot{background:var(--p0);box-shadow:0 0 10px var(--p0)}.ph1 .dot{background:var(--p1);box-shadow:0 0 10px var(--p1)}
-.shell{width:100%;max-width:300px;padding:9px;border-radius:34px;background:linear-gradient(160deg,#2b2638,#121018);box-shadow:0 0 0 1px #ffffff1a,0 24px 50px #000a}
+.shell{width:100%;max-width:340px;padding:9px;border-radius:34px;background:linear-gradient(160deg,#2b2638,#121018);box-shadow:0 0 0 1px #ffffff1a,0 24px 50px #000a}
 .ph0 .shell{box-shadow:0 0 0 1px #ff4d6d55,0 24px 50px #000a}.ph1 .shell{box-shadow:0 0 0 1px #4dc9ff55,0 24px 50px #000a}
-.shell iframe{display:block;width:100%;height:min(600px,78vh);border:0;border-radius:26px;background:#120a22}
+.shell iframe{display:block;width:100%;height:min(640px,80vh);border:0;border-radius:26px;background:#120a22}
 .small{font-size:13px;color:var(--muted)}
 .small button{min-height:32px;padding:0 10px;font-size:13px;font-weight:600}
 @media(max-width:1100px){
@@ -49,8 +49,10 @@ button:hover{background:#3a2566}button:focus-visible{outline:2px solid #c9a8ff;o
 <body>
 <header>
   <h1>Inkcast</h1>
-  <p class="help">Real time, no turns. Both phones: tap <b>I'm ready</b>. Click a phone, drag to draw, press <b>Space</b> (or <b>Cast!</b>) to fire.
-    Your shield is always up: move it with <b>W A S D</b> / arrows or by right-dragging. <b>C</b> clears, <b>Z</b> undoes. Ink refills on its own.</p>
+  <p class="help">Tap <b>Ready both</b>, then <b>Fake hands</b> on a phone. Over its picture the mouse is your right hand:
+    <b>hold click</b> to point and draw, <b>right-click</b> (or hold <b>O</b>, or tap <b>Space</b>) to open your hand and cast, release to make a fist.
+    The left hand holds the shield: <b>Shift</b>+move or <b>W A S D</b>. <b>L</b> / <b>H</b> hide the left / right hand, <b>J</b> toggles jitter.
+    Tap <b>Hands on</b> to go back to plain mouse controls.</p>
   <div class="btns">
     <button id="readyAll" type="button">Ready both</button>
     <button id="reset" type="button">Back to lobby</button>
@@ -60,7 +62,7 @@ button:hover{background:#3a2566}button:focus-visible{outline:2px solid #c9a8ff;o
 <main class="room">
   <section class="phone ph0" aria-label="Player 1 phone">
     <div class="label"><span class="dot"></span>Player 1 phone</div>
-    <div class="shell"><iframe id="phoneA" src="phone.html" title="Player 1 phone"></iframe></div>
+    <div class="shell"><iframe id="phoneA" src="phone.html?fakehands" title="Player 1 phone"></iframe></div>
     <div class="small"><button type="button" data-reload="phoneA">Reload phone</button></div>
   </section>
   <section class="tv" aria-label="TV">
@@ -69,7 +71,7 @@ button:hover{background:#3a2566}button:focus-visible{outline:2px solid #c9a8ff;o
   </section>
   <section class="phone ph1" aria-label="Player 2 phone">
     <div class="label"><span class="dot"></span>Player 2 phone</div>
-    <div class="shell"><iframe id="phoneB" src="phone.html" title="Player 2 phone"></iframe></div>
+    <div class="shell"><iframe id="phoneB" src="phone.html?fakehands" title="Player 2 phone"></iframe></div>
     <div class="small"><button type="button" data-reload="phoneB">Reload phone</button></div>
   </section>
 </main>

@@ -8,7 +8,7 @@ const ROOT = path.dirname(path.dirname(fileURLToPath(import.meta.url)));
 const SRC = path.join(ROOT, 'public');
 const OUT = path.join(ROOT, 'dist', 'artifact');
 const THREE_URL = './vendor/three/three.module.js';   // shipped with the page (MIT, licence kept)
-const SEARCH = '<meta name="claude:search" content="Inkcast test bench: a TV screen and two phone screens side by side for trying a 1v1 drawn-spell sorcerer duel in one browser. Draw a spell on a phone with the mouse, watch it come alive in a 3D night arena, then shield and dodge on the other phone.">';
+const SEARCH = '<meta name="claude:search" content="Inkcast test bench: a TV screen and two phone screens side by side for trying a 1v1 drawn-spell sorcerer duel in one browser. Draw spells with mouse-driven fake hands or the mouse, cast them in real time, and watch them fly as trains of light across a split-screen 3D arena.">';
 
 fs.rmSync(OUT, { recursive: true, force: true });
 const read = (p) => fs.readFileSync(path.join(ROOT, p), 'utf8');
@@ -28,6 +28,8 @@ write('tv/tv.js', must(relImports(read('public/tv/tv.js')), "fetch('/api/join')"
 write('tv/tv.css', must(read('public/tv/tv.css'), ' cursor: none;', ''));
 write('phone/phone.js', relImports(read('public/phone/phone.js')));
 write('phone/phone.css', read('public/phone/phone.css'));
+// Fake hands drive the real tracker; the camera module (hands.js, MediaPipe) is not shipped.
+for (const f of ['tracker.js', 'handpose.js', 'fakehands.js']) write(`phone/${f}`, read(`public/phone/${f}`));
 for (const f of ['three.module.js', 'three.core.js']) write(`vendor/three/${f}`, read(`node_modules/three/build/${f}`));
 write('vendor/three/LICENSE', read('node_modules/three/LICENSE'));
 write('shared/rules.js', read('public/shared/rules.js'));

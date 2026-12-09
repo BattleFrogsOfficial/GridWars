@@ -72,7 +72,9 @@ button:disabled { opacity: .4; }
 #inkMeter.empty #inkText { color: #ff6b6b; }
 
 #cam { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; transform: scaleX(-1); }
-#cam + #pad { position: relative; background: transparent; }
+#fakeCam { position: absolute; inset: 0; width: 100%; height: 100%; }
+#pad { position: relative; }
+#canvasWrap.cam #pad { background: transparent; }
 #phaseSub { color: var(--muted); font-size: 14px; font-weight: normal; }
 
 #hands { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; justify-content: center; }
