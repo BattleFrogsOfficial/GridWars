@@ -18,9 +18,9 @@ Real time, no turns. Both sorcerers stand still on their pedestals and cast when
   tower apart and turns them to ash, then a results card shows the round's numbers. Both phones tap
   **Again** for a rematch.
 
-The TV is split down the middle, one half per player. Each half has its own camera director: it
-roams scenically between duels of spells, flies over to watch the rival when they start drawing,
-then settles behind its player to show the spell coming at them. All sound is synthesized live
+The TV is split down the middle, one half per player. Each half has its own camera director with two
+shots: the defence view over its player's shoulder whenever something is coming at them (the
+rival drawing, or a rival spell in the air), and their own wizard face on the rest of the time. All sound is synthesized live
 (`shared/audio.js`): the TV plays the arena, the phones play what you feel in your hand.
 
 ### Wand controls
@@ -122,7 +122,7 @@ the new `kiosk.sh` path.
 | `public/phone/` | Wand: `phone.js` the camera view with your tracked hands, health and mana bars, touch/keyboard fallback; `title3d.js` the floating 3D title screen; `sfx.js` the phone's sounds; `hands.js` camera mode; `tracker.js` / `handpose.js` pose rules, smoothing, mapping |
 | `public/shared/audio.js` | The small Web Audio synthesizer every sound effect is made with (no sound files) |
 | `public/setup/` | First-time phone setup page (certificate install) |
-| `public/tv/` | 3D arena (three.js): `title.js` the title screen's floating 3D letters, `scene.js` towers, the pre-rendered world, lake shimmer and mist, moon, sky and particles, `models.js` loads the Blender models, `textures.js` procedural textures and the baked sky, `wizard.js` sorcerers, `spell.js` spell trains and shields, `fx.js` casting effects (sigils, light columns, charging motes), `victory.js` the victory sequence, `results.js` the results card and its stats and quips, `sfx.js` the TV's sounds, `director.js` each half's camera director (scenic roaming, the rival casting, the incoming spell), `tv.js` split screen, HUD and flow |
+| `public/tv/` | 3D arena (three.js): `title.js` the title screen's floating 3D letters, `scene.js` towers, the pre-rendered world, lake shimmer and mist, moon, sky and particles, `models.js` loads the Blender models, `textures.js` procedural textures and the baked sky, `wizard.js` sorcerers, `spell.js` spell trains and shields, `fx.js` casting effects (sigils, light columns, charging motes), `victory.js` the victory sequence, `results.js` the results card and its stats and quips, `sfx.js` the TV's sounds, `director.js` each half's camera director (the defence view when something is coming, otherwise the player's own wizard), `tv.js` split screen, HUD and flow |
 | `public/tv/models/` | Blender-made models (`.glb`): the wizard and tower drawn live, plus the scenery used by the world renders |
 | `public/tv/world/` | The world beyond the towers, pre-rendered as panoramas (`.webp`, with half-size `-low` copies) and `world.json` (camera spots and the lake's shoreline) |
 | `tools/blender/` | `build_models.py` models, `build_title.py` the title screen's 3D lettering (Cinzel Decorative, SIL OFL), `build_world.py` renders the world with Cycles, `pack_world.py` converts the renders to WebP, `preview.py` renders model previews |

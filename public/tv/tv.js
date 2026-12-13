@@ -306,8 +306,8 @@ window.addEventListener('keydown', (e) => {
 });
 
 // ---------- camera director ----------
-// Each half has its own director (director.js): scenic roaming, the rival casting, then the view
-// from behind its player as the spell comes in.
+// Each half has its own director (director.js): the defence view from behind its player whenever
+// something is coming at them, otherwise their own wizard face on.
 function directHalf(c, s, t, now) {
   const r = s ^ 1, rivalSpells = [];
   let ownSpells = 0;
