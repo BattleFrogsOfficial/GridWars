@@ -130,9 +130,15 @@ export function showResults({ winner, names, hp, pics, stats }) {
   $('#resQuip').textContent = draw
     ? pick([`Both towers stand. Neither sorcerer does.`, `${names[0]} and ${names[1]}: equally doomed, equally proud.`, `The lake wins this one.`], seed)
     : quip(names[winner], names[winner ^ 1], stats.p[winner], stats.p[winner ^ 1], Math.ceil(hp[winner]), secs, seed);
-  card.classList.remove('hidden', 'drop');
+  card.classList.remove('hidden', 'drop', 'lift');
   void card.offsetWidth;
   card.classList.add('drop');
 }
 
-export function hideResults() { card?.classList.add('hidden'); }
+export function hideResults() {
+  if (!card || card.classList.contains('hidden')) return;
+  const wasDown = card.classList.contains('drop');
+  card.classList.remove('drop');
+  card.classList.add('hidden');
+  if (wasDown) { void card.offsetWidth; card.classList.add('lift'); }   // pull it back up out of view
+}
